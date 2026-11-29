@@ -11,6 +11,7 @@
  */
 import { d, lineAmount, shareOf } from "../money.js";
 import { mirrorLines } from "./engine.js";
+import { depreciationSpec } from "./assets.js";
 
 // ---------------------------------------------------------------- helpers
 
@@ -798,6 +799,20 @@ SOURCES.STOCK_MOVEMENT = {
   },
 };
 
+// fix-gl phase 2: fixed asset depreciation. A month is recorded by the depreciation run (which
+// posts it at once, only into an open period); this handler re-posts a recorded month whose
+// journal is missing (backfill / repair), like every other source.
+SOURCES.DEPRECIATION = {
+  pending: () => [
+    `SELECT 'DEPRECIATION'::text, r.id, 'POST'::text, r."postingDate" FROM "FixedAssetDepreciation" r
+      WHERE r."organizationId" = $1 AND ${np("DEPRECIATION", "r.id", "'POST'")}`,
+  ],
+  load: (tx, ids) => tx.fixedAssetDepreciation.findMany({ where: { id: { in: ids } }, include: { asset: true } }),
+  async build(item, row) {
+    return [depreciationSpec(row, row.asset)];
+  },
+};
+
 export const SOURCE_TYPES = Object.keys(SOURCES);
 
 /** Human labels of source types (screens show them; the client has its own translations). */
@@ -807,7 +822,7 @@ export const SOURCE_LABELS = {
   FREIGHT_BILL: "Freight bill", SUPPLIER_PAYMENT: "Supplier payment", SUPPLIER_PREPAYMENT: "Supplier prepayment",
   PREPAY_APPLICATION: "Prepayment applied", VAN_RETURN: "Van return", DAMAGED_STOCK: "Damaged stock", CASH_SESSION: "Cash-up",
   STOCK_TRANSFER: "Stock transfer", STOCK_MOVEMENT: "Stock adjustment", INVENTORY_VALUATION: "Stock valuation",
-  MANUAL: "Manual journal", OPENING: "Opening balances", YEAR_CLOSE: "Year-end close",
+  MANUAL: "Manual journal", OPENING: "Opening balances", YEAR_CLOSE: "Year-end close", DEPRECIATION: "Depreciation",
 };
 
 export { isCounted };

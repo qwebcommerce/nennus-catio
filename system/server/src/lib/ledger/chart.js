@@ -59,6 +59,9 @@ export const DEFAULT_CHART = [
   A("4200", "SALES_RETURNS", "INCOME", "DEBIT", "المرتجعات والمبالغ المستردة", "Sales returns and refunds", { reportGroup: "RETURNS" }),
   A("4300", "SALES_DISCOUNTS", "INCOME", "DEBIT", "خصومات الكوبونات", "Coupon discounts", { reportGroup: "DISCOUNT" }),
   A("4900", "OTHER_INCOME", "INCOME", "CREDIT", "إيرادات أخرى", "Other income", { reportGroup: "OTHER" }),
+  // fix-gl phase 2: bank interest, gain / loss on disposal of fixed assets, bank and card charges.
+  A("4910", "INTEREST_INCOME", "INCOME", "CREDIT", "فوائد بنكية", "Bank interest", { reportGroup: "OTHER" }),
+  A("4920", "ASSET_DISPOSAL", "INCOME", "CREDIT", "أرباح / خسائر بيع الأصول الثابتة", "Gain / loss on disposal of fixed assets", { reportGroup: "OTHER" }),
 
   G("5000", "EXPENSE", "DEBIT", "تكلفة المبيعات", "Cost of sales"),
   A("5100", "COGS", "EXPENSE", "DEBIT", "تكلفة البضاعة المباعة", "Cost of goods sold", { reportGroup: "COGS" }),
@@ -78,6 +81,7 @@ export const DEFAULT_CHART = [
   A("6960", "CASH_OVER_SHORT", "EXPENSE", "DEBIT", "عجز / زيادة الصندوق", "Cash over / short", { reportGroup: "OTHER" }),
   A("6970", "ROUNDING", "EXPENSE", "DEBIT", "فروقات التقريب", "Rounding differences", { reportGroup: "OTHER" }),
   A("6980", "CUSTOMER_ADJUSTMENTS", "EXPENSE", "DEBIT", "تسويات أرصدة العملاء", "Customer balance adjustments", { reportGroup: "OTHER" }),
+  A("6990", "BANK_CHARGES", "EXPENSE", "DEBIT", "رسوم البنك والبطاقات", "Bank and card charges", { reportGroup: "OTHER" }),
 ];
 
 /** Parent of a default account: the nearest group whose code is a prefix pattern (1110 → 1100 → 1000). */

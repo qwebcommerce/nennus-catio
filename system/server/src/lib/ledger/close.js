@@ -18,6 +18,7 @@ import { lockLedger, postJournals, reverseJournal } from "./engine.js";
 import { ensurePeriod, monthBounds, periodKey } from "./periods.js";
 import { systemAccounts } from "./chart.js";
 import { pendingCounts, postPending, valuationDifferences } from "./runner.js";
+import { depreciationDue } from "./assets.js";
 
 const TX = { maxWait: 20000, timeout: 120000 };
 
@@ -32,7 +33,7 @@ async function suspenseBalance(db, orgId, before) {
 /** Checklist of a month: { items: [{ key, ok, count|amount, blocking }], ok }. */
 export async function monthChecklist(orgId, period, db = prisma) {
   const range = { from: period.startsAt, to: period.endsAt };
-  const [pending, errors, drafts, suspense, valuation] = await Promise.all([
+  const [pending, errors, drafts, suspense, valuation, depreciation] = await Promise.all([
     pendingCounts(db, orgId, range),
     db.ledgerPostError.count({ where: { organizationId: orgId, resolvedAt: null } }),
     db.journalEntry.findMany({
@@ -41,6 +42,8 @@ export async function monthChecklist(orgId, period, db = prisma) {
     }),
     suspenseBalance(db, orgId, period.endsAt),
     valuationDifferences(db, orgId),
+    // fix-gl phase 2: fixed assets whose depreciation for the month is not posted yet.
+    depreciationDue(db, orgId, period.year, period.month),
   ]);
   const unposted = Object.values(pending).reduce((a, b) => a + b, 0);
   const items = [
@@ -49,6 +52,7 @@ export async function monthChecklist(orgId, period, db = prisma) {
     { key: "unapprovedJournals", ok: drafts.length === 0, count: drafts.length, detail: drafts, blocking: true },
     { key: "suspense", ok: suspense === 0, amount: suspense, blocking: false, acknowledge: suspense !== 0 },
     { key: "stockValuation", ok: valuation.length === 0, amount: valuation.reduce((s, v) => s + v.diff, 0), blocking: false, info: true },
+    { key: "depreciation", ok: depreciation.length === 0, count: depreciation.length, detail: depreciation, blocking: true },
   ];
   return { items, ok: items.every((i) => i.ok || !i.blocking) };
 }

@@ -1180,6 +1180,168 @@ model LedgerPostError {
   @@index([organizationId, resolvedAt])
 }
 
+/// fix-gl phase 2: bank / cash / clearing reconciliation to a statement date, or a cash count.
+/// Account, location, journal and user ids are soft references (like JournalLine dimensions).
+model BankReconciliation {
+  id                String              @id @default(cuid())
+  /// NFR-13
+  version           Int                 @default(1)
+  organizationId    String
+  /// REC-000001
+  number            String?             @unique @default(dbgenerated("nc_ref('REC-'::text, 'nc_bank_rec_ref_seq'::regclass)"))
+  /// BANK (statement reconciliation) or CASH_COUNT (counted cash against the ledger).
+  kind              String              @default("BANK")
+  accountId         String
+  branchId          String?
+  /// Statement (or count) date: noon of the Qatar day.
+  statementDate     DateTime
+  /// Lines before this day are taken as reconciled (first reconciliation of the account).
+  startDate         DateTime
+  /// Statement opening / closing balance (cash count: closing = counted cash), whole dirhams.
+  openingBalance    Int                 @default(0)
+  closingBalance    Int                 @default(0)
+  /// Snapshot when finalised: ledger balance and difference (dirhams), outstanding items.
+  ledgerBalance     Int?
+  difference        Int?
+  snapshot          Json?
+  /// BANK: DRAFT, FINALISED. CASH_COUNT: DRAFT, SUBMITTED (difference journal awaiting approval), DONE.
+  status            String              @default("DRAFT")
+  /// Cash count: the over / short journal.
+  journalEntryId    String?
+  note              String?
+  createdByUserId   String?
+  finalisedByUserId String?
+  finalisedAt       DateTime?
+  reopenedAt        DateTime?
+  reopenedByUserId  String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  lines             BankStatementLine[]
+  matches           BankMatch[]
+
+  @@index([organizationId, accountId, statementDate])
+}
+
+/// fix-gl phase 2: one line of a bank / clearing statement (imported or entered). Amount signed: + money in.
+model BankStatementLine {
+  id               String              @id @default(cuid())
+  version          Int                 @default(1)
+  organizationId   String
+  accountId        String
+  branchId         String?
+  /// Noon of the Qatar day.
+  lineDate         DateTime
+  description      String
+  reference        String?
+  amount           Int
+  /// Running balance printed on the statement, when the file has one.
+  balance          Int?
+  /// MANUAL or IMPORT
+  source           String              @default("MANUAL")
+  importBatch      String?
+  matchId          String?
+  match            BankMatch?          @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  /// Set when a finalised reconciliation covers the line: it is locked.
+  reconciliationId String?
+  reconciliation   BankReconciliation? @relation(fields: [reconciliationId], references: [id], onDelete: SetNull)
+  /// Journal prepared for the line from the reconciliation screen (bank charge, transfer, interest …).
+  journalEntryId   String?
+  createdByUserId  String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([organizationId, accountId, lineDate])
+  @@index([matchId])
+}
+
+/// fix-gl phase 2: statement line(s) matched to ledger line(s) of the same account (sums equal).
+model BankMatch {
+  id               String              @id @default(cuid())
+  organizationId   String
+  accountId        String
+  branchId         String?
+  /// AUTO (suggestion accepted / journal from the screen) or MANUAL
+  kind             String              @default("MANUAL")
+  /// Set when a finalised reconciliation covers it: it cannot be undone.
+  reconciliationId String?
+  reconciliation   BankReconciliation? @relation(fields: [reconciliationId], references: [id], onDelete: SetNull)
+  createdByUserId  String?
+  createdAt        DateTime            @default(now())
+  statementLines   BankStatementLine[]
+  ledgerLines      BankMatchLedger[]
+
+  @@index([organizationId, accountId])
+}
+
+/// fix-gl phase 2: a posted journal line in a match (soft reference: a journal line is matched once).
+model BankMatchLedger {
+  id            String    @id @default(cuid())
+  matchId       String
+  match         BankMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  journalLineId String    @unique
+  amount        Int
+
+  @@index([matchId])
+}
+
+/// fix-gl phase 2: fixed asset register (straight line). Accounts, location and journals are soft references.
+model FixedAsset {
+  id                   String                   @id @default(cuid())
+  version              Int                      @default(1)
+  organizationId       String
+  /// FA-000001
+  number               String?                  @unique @default(dbgenerated("nc_ref('FA-'::text, 'nc_fixed_asset_ref_seq'::regclass)"))
+  name                 String
+  nameEn               String?
+  /// FURNITURE, EQUIPMENT, VEHICLE, IT, FITOUT, OTHER
+  category             String                   @default("EQUIPMENT")
+  branchId             String?
+  cost                 Int
+  salvage              Int                      @default(0)
+  acquisitionDate      DateTime
+  usefulLifeMonths     Int
+  method               String                   @default("STRAIGHT_LINE")
+  /// First month depreciated ("YYYY-MM"); depreciation already charged before it (asset brought in).
+  startMonth           String
+  openingAccumulated   Int                      @default(0)
+  assetAccountId       String
+  accumAccountId       String
+  expenseAccountId     String
+  /// Credit side of the acquisition journal (bank, cash, supplier payable, opening equity …).
+  fundingAccountId     String
+  supplierId           String?
+  acquisitionJournalId String?
+  disposalDate         DateTime?
+  disposalProceeds     Int?
+  disposalAccountId    String?
+  disposalJournalId    String?
+  note                 String?
+  createdByUserId      String?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  depreciation         FixedAssetDepreciation[]
+
+  @@index([organizationId])
+}
+
+/// fix-gl phase 2: one month of depreciation of an asset (posted as source DEPRECIATION / POST).
+model FixedAssetDepreciation {
+  id             String     @id @default(cuid())
+  organizationId String
+  assetId        String
+  asset          FixedAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  year           Int
+  month          Int
+  amount         Int
+  /// Posting date (last minute of the month).
+  postingDate    DateTime
+  runByUserId    String?
+  createdAt      DateTime   @default(now())
+
+  @@unique([assetId, year, month])
+  @@index([organizationId, year, month])
+}
+
 model AutomationRule {
   id             String            @id @default(cuid())
   organizationId String

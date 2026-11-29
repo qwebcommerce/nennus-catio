@@ -25,6 +25,8 @@ import { closeMonth, closeYear, monthChecklist, periodById, reopenMonth, reopenY
 import { pendingCounts, postValuation, repair } from "../lib/ledger/runner.js";
 import { integrityChecks, ledgerPnl, reconcileWithFinance } from "../lib/ledger/reconcile.js";
 import { SOURCE_LABELS, SOURCE_TYPES } from "../lib/ledger/sources.js";
+// fix-gl phase 2: reports, reconciliation, fixed assets, exports, audit log (same guards and JSON rules).
+import accountingReports from "./accountingReports.js";
 
 const router = Router();
 router.use(authMiddleware);
@@ -778,5 +780,7 @@ router.get("/options", requireModule("accounting", "view"), wrap(async (req, res
   ]);
   res.json({ branches, suppliers, customers: customers.map((c) => ({ ...c, accountBalance: money(c.accountBalance) })), canControl: await canControl(req), isTopAdmin: req.user.role === "ADMIN", userId: req.user.sub });
 }));
+
+router.use(accountingReports);
 
 export default router;
