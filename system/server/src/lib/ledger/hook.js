@@ -33,6 +33,8 @@ const SKIP = [
   /^\/api\/exports\b/,
   /^\/api\/documents\b/,
   /^\/api\/shop\/(login|register|logout|cart|quote|verify|forgot|reset)/,
+  // "Seen" markers and other read receipts never write money or stock.
+  /\/seen\b/,
 ];
 
 const queues = new Map();
