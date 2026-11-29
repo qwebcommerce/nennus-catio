@@ -15,6 +15,7 @@ import { rfEntries } from "./translationsRf.js";
 import { rgEntries } from "./translationsRg.js";
 // fix-gl: accounting core
 import { glEntries } from "./translationsGl.js";
+import { gl2Entries } from "./translationsGl2.js";
 
 const entries = [
   ["common.loading", "جاري التحميل...", "Loading..."],
@@ -1182,7 +1183,7 @@ const entries = [
 ];
 
 const ROOT = {};
-for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries]) {
+for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries]) {
   const parts = path.split(".");
   let cur = ROOT;
   for (let i = 0; i < parts.length - 1; i++) {

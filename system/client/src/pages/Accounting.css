@@ -35,3 +35,15 @@
 .gl-month { display: grid; gap: 6px; min-width: 0; }
 .gl-checklist li { overflow-wrap: anywhere; }
 .gl-ob-rows { display: grid; gap: 8px; }
+/* fix-gl phase 2: reports, reconciliation, fixed assets. */
+.gl2-subtabs .vr-tab { flex: 0 1 auto; }
+.gl2-export { align-items: center; }
+.gl2-export .vr-btn { min-height: 40px; padding: 6px 12px; }
+.gl-table tr.gl2-sub td { font-style: italic; border-top: 1px dashed var(--border); }
+.gl-table tr.gl2-key td { font-weight: 700; border-top: 2px solid var(--border); }
+.gl-table tr.gl2-group td { font-weight: 600; }
+.gl2-matchbar { position: sticky; bottom: 8px; z-index: 2; align-items: center; justify-content: space-between; padding: 10px; }
+.gl2-dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+.gl2-dl dt { color: var(--muted); }
+.gl2-dl dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .gl2-dl { grid-template-columns: minmax(0, 1fr); } .gl2-dl dd { margin-bottom: 6px; } }

@@ -6,6 +6,7 @@ import { useI18n } from "../context/LanguageContext.jsx";
 import { formatDate, formatDateTime, qatarYmd } from "../utils/qatarDate.js";
 import { branchDisplayName } from "../utils/displayLabels.js";
 import { FileLink } from "../components/BizShared.jsx";
+import { AssetsScreen, AuditScreen, BankScreen, PartiesScreen, ReportsScreen, StockScreen } from "./AccountingReports.jsx";
 import "./Accounting.css";
 
 /**
@@ -41,6 +42,13 @@ function Tabs() {
     ["/accounting/periods", "gl.tab.periods"],
     ["/accounting/opening", "gl.tab.opening"],
     ["/accounting/checks", "gl.tab.checks"],
+    // fix-gl phase 2
+    ["/accounting/reports", "gl.tab.reports"],
+    ["/accounting/parties", "gl.tab.parties"],
+    ["/accounting/stock", "gl.tab.stock"],
+    ["/accounting/bank", "gl.tab.bank"],
+    ["/accounting/assets", "gl.tab.assets"],
+    ["/accounting/audit", "gl.tab.audit"],
   ];
   return (
     <nav className="vr-tabs gl-tabs" aria-label={t("gl.title")}>
@@ -1067,6 +1075,12 @@ export default function Accounting() {
   else if (parts[0] === "periods") body = <PeriodsScreen />;
   else if (parts[0] === "opening") body = <OpeningScreen />;
   else if (parts[0] === "checks") body = <ChecksScreen />;
+  else if (parts[0] === "reports") body = <ReportsScreen />;
+  else if (parts[0] === "parties") body = <PartiesScreen />;
+  else if (parts[0] === "stock") body = <StockScreen />;
+  else if (parts[0] === "bank") body = <BankScreen />;
+  else if (parts[0] === "assets") body = <AssetsScreen />;
+  else if (parts[0] === "audit") body = <AuditScreen />;
   else body = <JournalList />;
   return (
     <div className="vr-page gl-page" data-testid="gl-page">

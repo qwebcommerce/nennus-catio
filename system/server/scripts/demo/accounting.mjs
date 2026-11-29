@@ -52,6 +52,16 @@ export async function loadAccountingDemo({ api, T, owner, orgId, S, base, log, q
   ]);
   await api("POST", `/api/accounting/journals/${wrong.id}/reverse`, { date: today, reason: "Entered twice: the transfer is already in the opening bank balance" }, owner);
 
+  // fix-gl phase 2: fixed assets and depreciation, a finished bank reconciliation, cash counts.
+  {
+    const { loadAccountingReportsDemo } = await import("./accountingReports.mjs");
+    const months = [];
+    for (let y = Number(ob.suggestedDate.slice(0, 4)), m = Number(ob.suggestedDate.slice(5, 7)); `${y}-${String(m).padStart(2, "0")}` <= today.slice(0, 7); m === 12 ? ((y += 1), (m = 1)) : (m += 1)) {
+      months.push(`${y}-${String(m).padStart(2, "0")}`);
+    }
+    await loadAccountingReportsDemo({ api, T, orgId, log, qDay, openingDay: ob.suggestedDate, monthsToRun: months });
+  }
+
   // Close the oldest demo month when this load created its period.
   const periods = await base.accountingPeriod.findMany({ where: { organizationId: orgId }, orderBy: [{ year: "asc" }, { month: "asc" }] });
   const oldest = periods.find((p) => !before.has(p.id) && p.endsAt <= new Date());

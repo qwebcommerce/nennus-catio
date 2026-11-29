@@ -3,11 +3,11 @@ export const glEntries = [
   // Menu and permissions
   ["menu.item.accounting", "المحاسبة (دفتر الأستاذ)", "Accounting (general ledger)"],
   ["perm.module.accounting", "المحاسبة", "Accounting"],
-  ["perm.action.accounting.view", "عرض الدليل والدفتر والقيود", "View chart, ledger, journals"],
-  ["perm.action.accounting.create", "إعداد القيود والأرصدة الافتتاحية", "Prepare journals and opening balances"],
-  ["perm.action.accounting.edit", "اعتماد / رفض القيود وإدارة الدليل", "Approve / reject journals, manage the chart"],
+  ["perm.action.accounting.view", "عرض الدليل والدفتر والقيود والقوائم المالية والتسويات والأصول", "View chart, ledger, journals, statements, reconciliations, assets"],
+  ["perm.action.accounting.create", "إعداد القيود والأرصدة الافتتاحية، أسطر الكشف والمطابقة، عدّ النقد، الأصول", "Prepare journals, opening balances, statement lines and matching, cash counts, assets"],
+  ["perm.action.accounting.edit", "اعتماد / رفض القيود، إدارة الدليل، اعتماد التسويات، تشغيل الإهلاك", "Approve / reject journals, manage the chart, finalise reconciliations, run depreciation"],
   ["perm.action.accounting.delete", "عكس القيود", "Reverse journals"],
-  ["perm.action.accounting.export", "تصدير", "Export"],
+  ["perm.action.accounting.export", "تصدير التقارير (Excel / CSV / PDF)", "Export reports (Excel / CSV / PDF)"],
   ["perm.action.accounting.refund", "إقفال الفترات والحسابات الرقابية", "Close periods, control accounts"],
 
   // Tabs
