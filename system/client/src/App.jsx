@@ -57,6 +57,8 @@ import VanReturnsDesk from "./pages/VanReturnsDesk.jsx";
 // fix-rf: menu as one definition (landing per role), "Who sees what" guide
 import { homePath, itemInMenu, menuItem, userContext } from "./lib/menuDefinition.js";
 import MenuGuide from "./pages/MenuGuide.jsx";
+// fix-gl: accounting core
+import Accounting from "./pages/Accounting.jsx";
 const loadReports = () => import("./pages/Reports.jsx");
 const loadAppointments = () => import("./pages/Appointments.jsx");
 // Business analytics (fix-rc).
@@ -190,6 +192,10 @@ export default function App() {
           {/* fix-rd: payment confirmation, van returns desk */}
           <Route path="/payment-confirmations" element={<Protected module={["paymentConfirm", "view"]}><PaymentConfirmations /></Protected>} />
           <Route path="/van-returns" element={<Protected module={["returns", "view"]}><VanReturnsDesk /></Protected>} />
+          {/* fix-gl: accounting (chart, journals, approvals, periods, opening balances, checks) */}
+          {["/accounting", "/accounting/:tab", "/accounting/journals/:id", "/accounting/journals/:id/edit"].map((path) => (
+            <Route key={path} path={path} element={<Protected module={["accounting", "view"]}><Accounting /></Protected>} />
+          ))}
           <Route
             path="/sales"
             element={

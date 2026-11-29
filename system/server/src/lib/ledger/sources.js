@@ -439,7 +439,8 @@ SOURCES.EXPENSE = {
   /** Deleted expenses have no row: build is called with row = null. */
   allowMissing: true,
   async build(item, e, ctx) {
-    const active = await activeJournals(ctx, "EXPENSE", item.id);
+    // A first version has nothing posted before it (saves a query per expense in the backfill).
+    const active = item.ev === "V1" ? [] : await activeJournals(ctx, "EXPENSE", item.id);
     if (item.ev === "DEL") {
       const specs = active.map((j, i) => reversalSpec(j, { sourceType: "EXPENSE", sourceId: item.id, event: i === 0 ? "DEL" : `R:${j.id}`, ar: "حذف مصروف", en: "Expense deleted" }));
       return specs.length ? specs : [{ sourceType: "EXPENSE", sourceId: item.id, event: "DEL", eventDate: new Date(), description: "-", lines: [] }];

@@ -19,7 +19,7 @@ import { saveBusinessFile, signedFileLink, FILE_SELECT } from "../lib/businessFi
 import { singleFile } from "./files.js";
 import { ACCOUNT_TYPES, NORMAL_FOR_TYPE, REPORT_GROUPS, ensureChart } from "../lib/ledger/chart.js";
 import { LedgerError, lockLedger, reverseJournal } from "../lib/ledger/engine.js";
-import { ensurePeriod, qatarMonthOf } from "../lib/ledger/periods.js";
+import { monthBounds, qatarMonthOf } from "../lib/ledger/periods.js";
 import { approveJournal, createDraft, deleteDraft, journalDate, rejectJournal, submitJournal, updateDraft } from "../lib/ledger/manual.js";
 import { closeMonth, closeYear, monthChecklist, periodById, reopenMonth, reopenYear, yearChecklist } from "../lib/ledger/close.js";
 import { pendingCounts, postValuation, repair } from "../lib/ledger/runner.js";
@@ -576,8 +576,10 @@ router.get("/periods", requireModule("accounting", "view"), wrap(async (req, res
   const periods = [];
   for (let m = 1; m <= 12; m += 1) {
     const existing = await prisma.accountingPeriod.findUnique({ where: { organizationId_year_month: { organizationId: orgId, year, month: m } } });
-    // Months up to the current one are created so they can be closed; later ones only when used.
-    periods.push(existing || (year < now.year || (year === now.year && m <= now.month) ? await ensurePeriod(prisma, orgId, year, m) : null));
+    // Reading never writes: a month without a row is shown by its key ("YYYY-MM"); closing it creates it.
+    const started = year < now.year || (year === now.year && m <= now.month);
+    const b = monthBounds(year, m);
+    periods.push(existing || (started ? { id: `${year}-${String(m).padStart(2, "0")}`, version: 1, year, month: m, startsAt: b.startsAt, endsAt: b.endsAt, status: "OPEN" } : null));
   }
   const counts = await prisma.journalEntry.groupBy({ by: ["periodId"], where: { organizationId: orgId, status: "POSTED", periodId: { in: periods.filter(Boolean).map((p) => p.id) } }, _count: { _all: true } });
   const cMap = new Map(counts.map((c) => [c.periodId, c._count._all]));

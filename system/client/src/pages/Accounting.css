@@ -1,0 +1,37 @@
+/* fix-gl: accounting screens. Built on the vr-* utilities (index.css); 390 px without sideways scroll. */
+.gl-page { min-width: 0; }
+.gl-tabs .gl-tab--new { border-style: dashed; }
+.gl-mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.gl-num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gl-amount { font-variant-numeric: tabular-nums; }
+.gl-list, .gl-tree, .gl-months, .gl-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.gl-row { padding: 0; min-width: 0; }
+.gl-row__btn { all: unset; box-sizing: border-box; display: grid; gap: 4px; width: 100%; padding: 12px; cursor: pointer; min-width: 0; }
+.gl-row__btn:focus-visible { outline: 2px solid var(--accent); border-radius: 12px; }
+.gl-row__top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; min-width: 0; }
+.gl-row__top h2 { margin: 0; }
+.gl-row__desc { overflow-wrap: anywhere; }
+.gl-row__meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.gl-table-wrap { overflow-x: auto; max-width: 100%; }
+.gl-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.gl-table th, .gl-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: start; vertical-align: top; }
+.gl-table td { overflow-wrap: anywhere; }
+.gl-table tfoot th { border-top: 2px solid var(--border); }
+.gl-line { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); align-items: end; min-width: 0; }
+.gl-line__acc { grid-column: 1 / -1; }
+.gl-picker { display: grid; gap: 4px; min-width: 0; }
+.gl-picker input, .gl-picker select { width: 100%; min-height: 44px; }
+.gl-check { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; }
+.gl-acc { border-bottom: 1px solid var(--border); padding-block: 6px; min-width: 0; }
+.gl-acc--group > .gl-acc__row .gl-acc__name { font-weight: 700; }
+.gl-acc--off { opacity: 0.6; }
+.gl-acc__row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; min-width: 0; }
+.gl-acc__name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.gl-acc__flags { display: flex; flex-wrap: wrap; gap: 4px; }
+.gl-acc__bal { min-width: 90px; }
+.gl-acc__act { gap: 10px; }
+.gl-accform { margin-block: 8px; }
+.gl-months { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.gl-month { display: grid; gap: 6px; min-width: 0; }
+.gl-checklist li { overflow-wrap: anywhere; }
+.gl-ob-rows { display: grid; gap: 8px; }

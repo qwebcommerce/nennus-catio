@@ -53,7 +53,10 @@ export async function monthChecklist(orgId, period, db = prisma) {
   return { items, ok: items.every((i) => i.ok || !i.blocking) };
 }
 
+/** A period by id, or by "YYYY-MM" (created when first needed: the periods screen lists months without rows). */
 export async function periodById(orgId, id, db = prisma) {
+  const ym = /^(\d{4})-(\d{2})$/.exec(String(id));
+  if (ym && Number(ym[2]) >= 1 && Number(ym[2]) <= 12) return ensurePeriod(db, orgId, Number(ym[1]), Number(ym[2]));
   const p = await db.accountingPeriod.findFirst({ where: { id, organizationId: orgId } });
   if (!p) throw fail(404, "PERIOD_NOT_FOUND", "الفترة غير موجودة", "Period not found");
   return p;
@@ -76,10 +79,10 @@ export async function closeMonth(orgId, user, id, { version, acknowledgeSuspense
   if (susp.amount !== 0 && !acknowledgeSuspense) throw fail(409, "PERIOD_SUSPENSE", "رصيد الحساب المعلّق ليس صفراً؛ أكّد أنك راجعته قبل الإقفال", "The suspense account is not zero; confirm you reviewed it before closing", { suspense: susp.amount });
   return prisma.$transaction(async (tx) => {
     await lockLedger(tx, orgId);
-    const moved = await tx.accountingPeriod.updateMany({ where: { id, version: period.version, status: "OPEN" }, data: { status: "CLOSED", closedAt: new Date(), closedByUserId: user.sub } });
+    const moved = await tx.accountingPeriod.updateMany({ where: { id: period.id, version: period.version, status: "OPEN" }, data: { status: "CLOSED", closedAt: new Date(), closedByUserId: user.sub } });
     if (!moved.count) throw fail(409, "STALE_EDIT", "تم تعديل هذا السجل من قِبل شخص آخر. أعد التحميل وحاول مرة أخرى.", "This record was changed by someone else. Reload and try again.");
-    await writeAudit({ userId: user.sub, action: "PERIOD_CLOSE", entityType: "AccountingPeriod", entityId: id, summary: `Period ${periodKey(period.year, period.month)} closed`, meta: { suspense: susp.amount } }, tx);
-    return tx.accountingPeriod.findUnique({ where: { id } });
+    await writeAudit({ userId: user.sub, action: "PERIOD_CLOSE", entityType: "AccountingPeriod", entityId: period.id, summary: `Period ${periodKey(period.year, period.month)} closed`, meta: { suspense: susp.amount } }, tx);
+    return tx.accountingPeriod.findUnique({ where: { id: period.id } });
   }, TX);
 }
 
@@ -92,9 +95,9 @@ export async function reopenMonth(orgId, user, id, { version, reason }) {
   if (period.status === "LOCKED") throw fail(409, "PERIOD_LOCKED", "السنة مقفلة؛ أعد فتح السنة أولاً", "The year is closed; reopen the year first");
   if (period.status !== "CLOSED") throw fail(409, "PERIOD_NOT_CLOSED", "الفترة ليست مقفلة", "The period is not closed");
   return prisma.$transaction(async (tx) => {
-    await tx.accountingPeriod.update({ where: { id }, data: { status: "OPEN", reopenedAt: new Date(), reopenedByUserId: user.sub } });
-    await writeAudit({ userId: user.sub, action: "PERIOD_REOPEN", entityType: "AccountingPeriod", entityId: id, summary: `Period ${periodKey(period.year, period.month)} reopened: ${why}`, meta: { reason: why } }, tx);
-    return tx.accountingPeriod.findUnique({ where: { id } });
+    await tx.accountingPeriod.update({ where: { id: period.id }, data: { status: "OPEN", reopenedAt: new Date(), reopenedByUserId: user.sub } });
+    await writeAudit({ userId: user.sub, action: "PERIOD_REOPEN", entityType: "AccountingPeriod", entityId: period.id, summary: `Period ${periodKey(period.year, period.month)} reopened: ${why}`, meta: { reason: why } }, tx);
+    return tx.accountingPeriod.findUnique({ where: { id: period.id } });
   }, TX);
 }
 
@@ -107,8 +110,14 @@ export async function yearPeriods(orgId, year, db = prisma) {
 
 const closingDate = (year) => new Date(monthBounds(year, 12).endsAt.getTime() - 60000);
 
+/** The twelve months of a year without writing: a month with no row is shown OPEN by its key. */
+async function yearView(orgId, year) {
+  const rows = await prisma.accountingPeriod.findMany({ where: { organizationId: orgId, year } });
+  return Array.from({ length: 12 }, (_, i) => rows.find((r) => r.month === i + 1) || { id: `${year}-${String(i + 1).padStart(2, "0")}`, version: 1, year, month: i + 1, status: "OPEN", ...monthBounds(year, i + 1) });
+}
+
 export async function yearChecklist(orgId, year) {
-  const periods = await yearPeriods(orgId, year);
+  const periods = await yearView(orgId, year);
   const dec = periods[11];
   const earlierOpen = periods.slice(0, 11).filter((p) => p.status === "OPEN").map((p) => p.month);
   const closing = await prisma.journalEntry.findFirst({ where: { organizationId: orgId, sourceType: "YEAR_CLOSE", sourceId: String(year), status: "POSTED", reversedBy: { is: null } }, select: { id: true, number: true } });
@@ -125,6 +134,7 @@ export async function yearChecklist(orgId, year) {
 
 export async function closeYear(orgId, user, year) {
   await postPending(orgId, { includeFailed: true });
+  await yearPeriods(orgId, year);
   const list = await yearChecklist(orgId, year);
   if (!list.ok) throw fail(409, "YEAR_CHECKLIST", "لا يمكن إقفال السنة: أقفل الأشهر من يناير إلى نوفمبر، واترك ديسمبر مفتوحاً، وأكمل قائمة الإقفال", "The year cannot be closed: close January to November, keep December open and clear the checklist", { checklist: list.items });
   const { startsAt } = monthBounds(year, 1);

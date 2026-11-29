@@ -13,6 +13,8 @@ import { reEntries } from "./translationsRe.js";
 import { rfEntries } from "./translationsRf.js";
 // fix-rg: printable documents, payment / delivery status pair
 import { rgEntries } from "./translationsRg.js";
+// fix-gl: accounting core
+import { glEntries } from "./translationsGl.js";
 
 const entries = [
   ["common.loading", "جاري التحميل...", "Loading..."],
@@ -1180,7 +1182,7 @@ const entries = [
 ];
 
 const ROOT = {};
-for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries]) {
+for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries]) {
   const parts = path.split(".");
   let cur = ROOT;
   for (let i = 0; i < parts.length - 1; i++) {

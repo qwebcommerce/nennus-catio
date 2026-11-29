@@ -113,6 +113,8 @@ export const MENU_SECTIONS = [
       { id: "finance", to: "/finance", icon: "purchases", label: "menu.item.finance", show: { mod: "finance.view" } },
       { id: "confirmations", to: "/payment-confirmations", icon: "audit", label: "menu.item.confirmations", testId: "nav-confirmations", badge: "confirmations", show: { mod: "paymentConfirm.view" } },
       { id: "accounts", to: "/customer-accounts", icon: "accounts", label: "menu.item.accounts", show: { perm: "receivables" } },
+      // fix-gl: accounting core (chart, journals, approvals, periods, opening balances)
+      { id: "accounting", to: "/accounting", icon: "reports", label: "menu.item.accounting", testId: "nav-accounting", show: { mod: "accounting.view" } },
     ],
   },
   {
