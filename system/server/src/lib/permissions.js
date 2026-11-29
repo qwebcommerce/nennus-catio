@@ -145,7 +145,9 @@ export const MODULES = ["products", "warehouses", "purchasing", "pos", "orders",
   // fix-rb: drivers / dispatch (docs/testing/drivers-dispatch.md)
   "dispatch", "driver", "driverApprovals",
   // fix-rd: accountant confirmation of collected money (docs/testing/payment-confirmation.md)
-  "paymentConfirm"];
+  "paymentConfirm",
+  // fix-gl: accounting core (docs/testing/accounting-core.md)
+  "accounting"];
 export const MODULE_ACTIONS = ["view", "create", "edit", "delete", "export", "refund"];
 
 /**
@@ -169,6 +171,11 @@ export const MODULE_ACTIONS_FOR = Object.freeze({
   returns: ["view", "create", "edit", "refund"],
   // fix-rd: paymentConfirm — view = the confirmation queue; edit = confirm / reject collected money.
   paymentConfirm: ["view", "edit"],
+  // fix-gl: accounting — view = chart, ledger, journals; create = prepare manual journals and opening
+  // balances; edit = approve / reject journals and manage the chart; delete = reverse a journal;
+  // export; refund (repurposed) = close months / the year and post to control accounts.
+  // Reopening a closed period is top admin only.
+  accounting: ["view", "create", "edit", "delete", "export", "refund"],
 });
 
 /**
@@ -209,6 +216,8 @@ export function defaultModuleMap(role) {
   if (role === "SUPERVISOR" || role === "MANAGER") {
     const map = blankModuleMap(true);
     // fix-rb: dispatch (assign / reassign) and driver-edit approvals are included (all on).
+    // fix-gl: accounting — the supervisor sees and approves (edit); no prepare / reverse / close.
+    map.accounting = { view: true, create: false, edit: true, delete: false, export: false, refund: false };
     return map;
   }
 
@@ -248,6 +257,9 @@ export function defaultModuleMap(role) {
     // fix-rd: confirms collected money; pays customers back for van returns.
     allow(map, "paymentConfirm", "view", "edit");
     allow(map, "returns", "view", "refund");
+    // fix-gl: prepares and approves (another accountant's) journals, keeps the chart, exports;
+    // closing periods and control accounts (refund) and reversals (delete) stay with the admin.
+    allow(map, "accounting", "view", "create", "edit", "export");
     return map;
   }
 

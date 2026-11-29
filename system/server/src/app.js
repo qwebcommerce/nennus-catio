@@ -64,6 +64,10 @@ import driverRoutes from "./routes/driver.js";
 import paymentConfirmRoutes from "./routes/paymentConfirm.js";
 // fix-rf: per-role menus for the admin's menu preview and the "Who sees what" guide
 import roleMenuRoutes from "./routes/roleMenus.js";
+// fix-gl: accounting core (chart, ledger, manual journals, periods, opening balances) and the
+// "post after commit" hook that writes the automatic journals (docs/testing/accounting-core.md)
+import accountingRoutes from "./routes/accounting.js";
+import { ledgerHook } from "./lib/ledger/hook.js";
 import { prisma } from "./lib/prisma.js";
 import { csrfGuard } from "./middleware/auth.js";
 import {
@@ -127,6 +131,8 @@ app.use("/api/auth/reset-password", loginRateLimiter);
 app.use("/api/auth/change-password", loginRateLimiter);
 app.use("/api/shop/login", loginRateLimiter);
 app.use("/api", apiRateLimiter);
+// fix-gl: automatic journals after each successful write (lib/ledger/hook.js)
+app.use(ledgerHook);
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, service: "petstore-pos-api" });
@@ -213,6 +219,8 @@ app.use("/api/driver", driverRoutes);
 app.use("/api/payment-confirmations", paymentConfirmRoutes);
 // fix-rf
 app.use("/api/role-menus", roleMenuRoutes);
+// fix-gl: accounting
+app.use("/api/accounting", accountingRoutes);
 
 /** Unknown API paths answer JSON (bilingual) instead of Express's HTML page. */
 app.use("/api", (_req, res) => {

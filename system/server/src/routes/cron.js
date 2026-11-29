@@ -2,6 +2,8 @@ import crypto from "crypto";
 import { Router } from "express";
 import { processOutbox } from "../lib/mailer.js";
 import { cleanupStaleUploads } from "./relocation.js";
+// fix-gl: daily ledger repair (post missing journals, retry failed ones, stock valuation)
+import { organisationIds, repair } from "../lib/ledger/runner.js";
 
 const router = Router();
 
@@ -19,6 +21,7 @@ function cronAuthorized(req) {
 /**
  * Daily job (Vercel Hobby allows one): sends due emails from the outbox (NFR-17) and removes
  * direct relocation uploads that were never confirmed/attached within 24 hours.
+ * fix-gl: also the ledger repair — posts any missing automatic journal and the stock valuation.
  */
 async function emailCron(req, res) {
   if (!cronAuthorized(req)) return res.status(401).json({ error: "Unauthorized" });
@@ -30,7 +33,14 @@ async function emailCron(req, res) {
     console.error("[cron] upload cleanup:", e?.message || e);
     uploads = { error: "cleanup failed" };
   }
-  res.json({ ok: true, ...result, staleUploads: uploads });
+  let ledger = [];
+  try {
+    for (const id of await organisationIds()) ledger.push({ organizationId: id, ...(await repair(id, { maxChunks: 40 })) });
+  } catch (e) {
+    console.error("[cron] ledger repair:", e?.message || e);
+    ledger = { error: "ledger repair failed" };
+  }
+  res.json({ ok: true, ...result, staleUploads: uploads, ledger });
 }
 
 router.get("/email", emailCron);

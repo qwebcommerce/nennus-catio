@@ -25,7 +25,8 @@ import {
 
 export const BUSINESS_FILE_MAX_BYTES = 10 * 1024 * 1024;
 export const BUSINESS_FILE_MIMES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-export const FILE_PURPOSES = ["PO_ATTACHMENT", "PAYMENT_PROOF"];
+// fix-gl: JOURNAL_ATTACHMENT = supporting document of an accounting journal.
+export const FILE_PURPOSES = ["PO_ATTACHMENT", "PAYMENT_PROOF", "JOURNAL_ATTACHMENT"];
 
 /** Methods paid by bank transfer: a proof file is required (owner decision). */
 const PROOF_REQUIRED = new Set(["BANK_TRANSFER", "BANK"]);
@@ -113,6 +114,8 @@ export const FILE_SELECT = {
   size: true,
   createdAt: true,
   uploadedByUserId: true,
+  // fix-gl
+  journalEntryId: true,
 };
 
 /**
@@ -150,6 +153,8 @@ export async function checkProof(db, { orgId, userId, method, proofFileId }) {
  */
 export async function fileAccess(file) {
   if (file.purchaseOrderId) return { rules: [["purchasing", "view"]] };
+  // fix-gl: journal attachments open with Accounting → view.
+  if (file.journalEntryId) return { rules: [["accounting", "view"]] };
   const [ledger, bill, supplierPay, soPay, prepay, b2bReceipt] = await Promise.all([
     prisma.customerAccountLedger.count({ where: { proofFileId: file.id } }),
     prisma.supplierBill.count({ where: { proofFileId: file.id } }),
