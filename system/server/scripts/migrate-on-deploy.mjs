@@ -27,6 +27,18 @@ if (process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.t
   console.log("[migrate] SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set; files stay in the database.");
 }
 
+// fix-gl: post every operational record that has no journal yet (the whole history on the first
+// deploy; idempotent and chunked, so a run cut short is finished by the next deploy, the daily cron
+// or Accounting → Periods → "Post missing journals"). A failure never fails the build.
+if (String(process.env.LEDGER_BACKFILL || "").trim().toLowerCase() !== "off") {
+  const started = Date.now();
+  try {
+    execSync("node scripts/ledger-backfill.mjs", { stdio: "inherit", env: process.env, timeout: 10 * 60 * 1000 });
+  } catch (e) {
+    console.warn(`[migrate] ledger backfill did not finish after ${Math.round((Date.now() - started) / 1000)} s (${e?.message || e}); the daily cron posts the rest.`);
+  }
+}
+
 // Demo data (docs/testing/README.md, "Demo data"): DEMO_DATA=load fills the database with a demo
 // shop and 30 days of activity, DEMO_DATA=remove takes every demo row out again. Runs after the
 // migrations; a failure is logged and never fails the build (each step leaves the database whole).

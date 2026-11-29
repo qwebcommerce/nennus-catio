@@ -19,6 +19,8 @@ const OWNED_BY = {
   RefundItem: ["refundId", "Refund"],
   PurchaseOrderLine: ["orderId", "PurchaseOrder"],
   RelocationPet: ["requestId", "RelocationRequest"],
+  // fix-gl: a demo line (demo customer / supplier / location) makes its journal demo.
+  JournalLine: ["journalEntryId", "JournalEntry"],
 };
 
 export class DemoRecords {
@@ -192,6 +194,12 @@ export class DemoRecords {
         const p = param(newIds);
         parts.push(`SELECT 'AuditLog'::text, id::text FROM "AuditLog" WHERE "entityId" = ANY(${p})`);
         parts.push(`SELECT 'GatewayLookup'::text, id::text FROM "GatewayLookup" WHERE "parentId" = ANY(${p})`);
+        // fix-gl: journals name their source (and lines their dimensions) by id, without foreign keys.
+        if (schema_has(this._schema, "JournalEntry")) {
+          parts.push(`SELECT 'JournalEntry'::text, id::text FROM "JournalEntry" WHERE "sourceId" = ANY(${p})`);
+          parts.push(`SELECT 'JournalLine'::text, id::text FROM "JournalLine" WHERE "customerId" = ANY(${p}) OR "supplierId" = ANY(${p}) OR "branchId" = ANY(${p})`);
+          parts.push(`SELECT 'LedgerPostError'::text, id::text FROM "LedgerPostError" WHERE "sourceId" = ANY(${p})`);
+        }
       }
       // A demo line makes its whole order / refund / purchase order demo.
       for (const [t, [col, owner]] of Object.entries(OWNED_BY)) {
@@ -255,6 +263,9 @@ export class DemoRecords {
     const auditTrigger = await this.auditTrigger();
     const counts = {};
     await this.db.$transaction(async (tx) => {
+      // fix-gl: posted journals, the posting audit log and system accounts are immutable (database
+      // triggers); demo removal is the one place allowed to take demo rows out (like the audit log).
+      await tx.$executeRawUnsafe(`SELECT set_config('nc.ledger_bypass', 'on', true)`);
       if (beforeDelete) await beforeDelete(tx);
       for (const t of order) {
         const keys = [...set.get(t)];
@@ -281,6 +292,10 @@ export class DemoRecords {
     }, { maxWait: 30000, timeout: 10 * 60 * 1000 });
     return counts;
   }
+}
+
+function schema_has(schema, table) {
+  return Boolean(schema?.pk?.has(table));
 }
 
 export function countByTable(set) {

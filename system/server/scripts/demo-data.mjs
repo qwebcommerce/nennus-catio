@@ -44,6 +44,8 @@ import * as A from "./demo/analytics.mjs";
 import { planCouponDemo } from "./demo/coupons.mjs";
 // fix-rg: paid / delivered situations for the printable documents
 import { planDocumentsDemo } from "./demo/documents.mjs";
+// fix-gl: ledger backfill, opening balances, manual journals, a closed period
+import { loadAccountingDemo } from "./demo/accounting.mjs";
 
 const command = String(process.argv[2] || "").toLowerCase();
 const START = Date.now();
@@ -310,6 +312,8 @@ async function load() {
   // 1. This process only: no real e-mail, gateway, delivery partner or file storage.
   for (const k of ["RESEND_API_KEY", "FLEETWIZ_API_URL", "FLEETWIZ_API_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]) delete process.env[k];
   process.env.NC_DEMO_LOADER = "1";
+  // fix-gl: no journals per request while loading; the demo posts everything once at the end.
+  process.env.LEDGER_HOOK = "off";
   process.env.SKIPCASH_KEY_ID = "demo-key-id";
   process.env.SKIPCASH_SECRET = crypto.randomBytes(24).toString("hex");
   process.env.SKIPCASH_WEBHOOK_KEY = crypto.randomBytes(24).toString("hex");
@@ -420,6 +424,20 @@ async function load() {
       throw e;
     }
     const tPlan = Date.now() - t1;
+    // fix-gl: post the demo's journals and add the accounting demo (rolls back like the plan on failure).
+    try {
+      await loadAccountingDemo({ api, T: ctx.tokens, owner: ctx.tokens.owner, orgId: org.id, S: ctx.S, base, log, qDay });
+    } catch (e) {
+      log(`LOAD FAILED (accounting): ${e?.stack || e}`);
+      await flush(ctx, true);
+      const set = await rec.closure(await rec.recorded());
+      await rec.record([...set].flatMap(([t, keys]) => [...keys].map((k) => [t, k])));
+      state.status = "failed";
+      state.error = String(e?.message || e).slice(0, 500);
+      await rec.saveState(state);
+      await removeDemo({ base, reason: "rollback" });
+      throw e;
+    }
 
     // 3. Find every row that belongs to the demo, record it, move it into the past.
     const t2 = Date.now();
