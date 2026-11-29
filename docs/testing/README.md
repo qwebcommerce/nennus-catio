@@ -190,5 +190,7 @@ Each feature has its own write-up in this folder:
 | Grooming coupons | `coupons.md` |
 | Menu by role, preview as role, "Who sees what" | `menu-roles.md` |
 | Printable PO / SO documents, payment and delivery status | `printable-documents.md` |
+| Accounting core: chart, general ledger, automatic and manual journals, periods, opening balances | `accounting-core.md` |
+| Accounting reports: statements, customer / supplier aging, stock valuation, bank and cash reconciliation, fixed assets, exports, audit log | `accounting-reports.md` |
 
 To explain access to the client, open **Setup & admin → Who sees what** in the staff app and print it.
