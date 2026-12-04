@@ -68,6 +68,10 @@ const ACTIONS = {
   FREIGHT_BILL: ["فاتورة شحن", "Freight bill"],
   GL_POSTING: ["ترحيل قيد (سجل الترحيل)", "Journal posting (posting log)"],
   GROOMING_SERVICE_UPDATE: ["تعديل خدمة عناية", "Grooming service updated"],
+  // fix-loc: grooming hours
+  GROOMING_SCHEDULE_CREATE: ["إضافة ساعات تجميل", "Grooming hours added"],
+  GROOMING_SCHEDULE_UPDATE: ["تعديل ساعات تجميل", "Grooming hours updated"],
+  GROOMING_SCHEDULE_DELETE: ["حذف ساعات تجميل", "Grooming hours deleted"],
   HELD_CART_CREATE: ["تعليق سلة", "Cart parked"],
   HELD_CART_DELETE: ["حذف سلة معلّقة", "Parked cart deleted"],
   INVENTORY_RECONCILE: ["تسوية جرد", "Stock count reconciled"],
@@ -165,6 +169,7 @@ const TYPES = {
   CashSession: ["جلسة صندوق", "Till session"],
   DeliveryArea: ["منطقة توصيل", "Delivery area"],
   DeliveryWindow: ["فترة توصيل", "Delivery window"],
+  GroomingSchedule: ["ساعات التجميل", "Grooming hours"],
   CatalogPetType: ["نوع حيوان", "Pet type"],
   Organization: ["المؤسسة", "Organisation"],
   Customer: ["عميل", "Customer"],

@@ -844,9 +844,17 @@ const EXACT = [
   ["تمت إزالة هذا الحساب ولا يمكن تعديله", "This account was removed and can't be changed"],
   ["لا يمكنك حذف حسابك الحالي", "You cannot delete your own account"],
   ["لا يمكن حذف آخر مشرف أعلى نشط", "You cannot delete the last active top admin"],
+  // fix-loc: grooming hours (lib/groomingHours.js)
+  ["اختر يوماً صحيحاً من الأحد إلى السبت", "Choose a day from Sunday to Saturday"],
+  ["أدخل الأوقات بصيغة HH:MM (مثل 09:00)", "Enter the times as HH:MM (such as 09:00)"],
+  ["السعة رقم صحيح من 1 إلى 1000", "The capacity must be a whole number from 1 to 1000"],
+  ["يجب أن يكون وقت النهاية بعد وقت البداية", "The end time must be after the start time"],
 ];
 
 const PATTERNS = [
+  // fix-loc: grooming hours overlap / delete refused while upcoming bookings fall in them
+  { ar: "ساعات {day} {range} تتداخل مع الساعات الموجودة {range2}. يمكن أن يكون لليوم عدة فترات لكن دون تداخل؛ لزيادة الحجوزات في نفس الوقت عدّل السعة.", en: "{day} {range} overlaps the existing hours {range2}. A day can have several slots, but they can't overlap; to take more bookings at once, change the capacity." },
+  { ar: "لا يمكن حذف ساعات {day} {range}: {n} حجز قادم يقع فيها. عطّلها لإيقاف الحجوزات الجديدة.", en: "{day} {range} can't be deleted: {n} upcoming booking(s) fall in these hours. Deactivate it to stop new bookings." },
   // fix-ux: delete refused while the record is used / the person still has open work
   { ar: "نوع الحيوان مستخدم في {n} سجل (منتجات {a}، حيوانات العملاء {b}، باقات العناية {c}). عطّله بدلاً من الحذف.", en: "This pet type is used by {n} record(s) (products {a}, customers' pets {b}, grooming packages {c}). Deactivate it instead." },
   { ar: "منطقة التوصيل مستخدمة في {n} سجل (طلبات {a}، حجوزات {b}، مهام توصيل {c}). عطّلها بدلاً من الحذف.", en: "This delivery area is used by {n} record(s) (orders {a}, bookings {b}, delivery jobs {c}). Deactivate it instead." },
