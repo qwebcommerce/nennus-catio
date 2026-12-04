@@ -8,7 +8,7 @@ import { useToast } from "../context/ToastContext.jsx";
 import { branchDisplayName } from "../utils/displayLabels.js";
 import { apiErrorMessage } from "../utils/apiError.js";
 import { EmptyState } from "../components/EmptyState.jsx";
-import { LOCATION_KINDS } from "../lib/locationKinds.js";
+import { LOCATION_KINDS, groupLocations } from "../lib/locationKinds.js";
 
 export default function Branches() {
   const { t, locale } = useI18n();
@@ -26,6 +26,7 @@ export default function Branches() {
   const [editForm, setEditForm] = useState({ name: "", nameEn: "", address: "", kind: "SHOP", isActive: true });
   const [editBusy, setEditBusy] = useState(false);
 
+  const order = groupLocations(list).flatMap((g) => g.items);
   const load = async () => {
     const data = await api("/api/branches");
     setList(Array.isArray(data) ? data : []);
@@ -211,7 +212,15 @@ export default function Branches() {
         {list.length === 0 ? (
           <EmptyState title={t("branches.empty")} hint={t("branches.emptyHint")} />
         ) : (
-          list.map((b, index) => {
+          // fix-loc: same grouping as Settings → Locations (shops first, vans last), numbered across groups.
+          groupLocations(list).map((g) => (
+            <section key={g.kind} className="branches-group" data-kind={g.kind} data-testid={`branches-group-${g.kind}`} aria-labelledby={`branches-group-${g.kind}-title`} style={{ display: "grid", gap: 12, minWidth: 0 }}>
+              <h2 id={`branches-group-${g.kind}-title`} style={groupHead}>
+                <span>{t(`loc.group.${g.kind}`)}</span>
+                <span style={countPill} data-testid={`branches-group-${g.kind}-count`}>{t("loc.groupCount", { n: String(g.items.length) })}</span>
+              </h2>
+              {g.items.map((b) => {
+            const index = order.indexOf(b);
             return (
               <article key={b.id} className="branch-card" data-branch={b.id}>
                 <div className="branch-card__top">
@@ -256,7 +265,9 @@ export default function Branches() {
                 </div>
               </article>
             );
-          })
+              })}
+            </section>
+          ))
         )}
       </div>
 
@@ -340,6 +351,8 @@ export default function Branches() {
   );
 }
 
+const groupHead = { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "8px 0 0", fontSize: 16, paddingBottom: 6, borderBottom: "1px solid var(--border)" };
+const countPill = { fontSize: 12, fontWeight: 600, padding: "2px 8px", borderRadius: 999, background: "var(--surface2)", color: "var(--muted)" };
 const mainPill = {
   display: "inline-block",
   marginInlineStart: 8,
