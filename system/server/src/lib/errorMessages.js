@@ -844,9 +844,28 @@ const EXACT = [
   ["تمت إزالة هذا الحساب ولا يمكن تعديله", "This account was removed and can't be changed"],
   ["لا يمكنك حذف حسابك الحالي", "You cannot delete your own account"],
   ["لا يمكن حذف آخر مشرف أعلى نشط", "You cannot delete the last active top admin"],
+  // ── fix-inv: "Sold by" units (routes/saleUnits.js, lib/saleUnits.js) ──
+  ["وحدة البيع غير موجودة", "This sale unit was not found"],
+  ["وحدة البيع معطّلة، اختر وحدة أخرى", "This sale unit is turned off. Choose another unit."],
+  ["اكتب اسم الوحدة بالعربية والإنجليزية", "Enter the unit name in Arabic and English"],
+  ["اسم الوحدة طويل جداً (40 حرفاً كحد أقصى)", "The unit name is too long (at most 40 characters)"],
+  ["نوع الوحدة غير صالح (قطعة أو وزن)", "Choose how the unit counts stock (pieces or weight)"],
+  ["توجد وحدة بيع بهذا الاسم بالفعل", "A sale unit with this name already exists"],
+  ["الترتيب يجب أن يكون عدداً صحيحاً", "The order must be a whole number"],
+  // ── fix-inv: stock adjustments (routes/stockAdjustments.js) ──
+  ["لا يمكن تعديل مخزون فرع آخر", "You can't adjust the stock of another location"],
+  ["اختر إضافة أو إنقاص", "Choose Add or Reduce"],
+  ["اختر سبب التعديل", "Choose the reason for the adjustment"],
+  ["الملاحظة طويلة جداً (300 حرف كحد أقصى)", "The note is too long (at most 300 characters)"],
+  ["اكتب السبب عند اختيار «أخرى»", "Describe the reason when you choose Other"],
+  ["الحجم غير تابع للمنتج", "This variant is not on the product"],
 ];
 
 const PATTERNS = [
+  // fix-inv: sale units in use / stock adjustment below zero
+  { ar: "وحدة البيع مستخدمة في {n} منتج. عطّلها بدلاً من الحذف.", en: "This sale unit is used by {n} product(s). Deactivate it instead." },
+  { ar: "لا يمكن تغيير نوع الوحدة لأن {n} منتج يستخدمها", en: "The unit's kind can't change while {n} product(s) use it" },
+  { ar: "لا يمكن الإنقاص أكثر من الموجود ({n})", en: "You can't reduce more than is on hand ({n})" },
   // fix-ux: delete refused while the record is used / the person still has open work
   { ar: "نوع الحيوان مستخدم في {n} سجل (منتجات {a}، حيوانات العملاء {b}، باقات العناية {c}). عطّله بدلاً من الحذف.", en: "This pet type is used by {n} record(s) (products {a}, customers' pets {b}, grooming packages {c}). Deactivate it instead." },
   { ar: "منطقة التوصيل مستخدمة في {n} سجل (طلبات {a}، حجوزات {b}، مهام توصيل {c}). عطّلها بدلاً من الحذف.", en: "This delivery area is used by {n} record(s) (orders {a}, bookings {b}, delivery jobs {c}). Deactivate it instead." },

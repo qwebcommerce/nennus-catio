@@ -93,7 +93,8 @@ router.post("/reconcile", requireModule("warehouses", "edit"), async (req, res) 
       entityType: "Inventory",
       entityId: bid,
       branchId: bid,
-      summary: `Stock count: ${changes.length} of ${normalized.length} lines changed`,
+      // fix-inv: the reason / note given with the count is part of the audit entry.
+      summary: `Stock count: ${changes.length} of ${normalized.length} lines changed${note !== "Stock count" ? `. Reason: ${note}` : ""}`,
       meta: { reason: note, changes: changes.slice(0, 100) },
     });
     res.json({ ok: true, changed: changes.length });

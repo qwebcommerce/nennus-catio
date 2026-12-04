@@ -155,6 +155,9 @@ model Organization {
   promoDrafts             PromoDraft[]
   saleItemLots            SaleItemLot[]
   catalogPetTypes         CatalogPetType[]
+  // fix-inv: "Sold by" units and stock adjustments
+  saleUnits               SaleUnit[]
+  stockAdjustments        StockAdjustment[]
   productVariants         ProductVariant[]
   purchaseOrders          PurchaseOrder[]
   supplierBills           SupplierBill[]
@@ -950,6 +953,8 @@ model Branch {
   stockMovements StockMovement[]
   stockHolds     StockHold[]
   variantStocks  VariantStock[]
+  // fix-inv
+  stockAdjustments StockAdjustment[]
   vehicle        Vehicle?
   transfersOut   StockTransfer[] @relation("StockTransferFrom")
   transfersIn    StockTransfer[] @relation("StockTransferTo")
@@ -1575,6 +1580,8 @@ model User {
   appointmentsCreated Appointment[] @relation("AppointmentCreatedBy")
   purchaseOrdersCreated PurchaseOrder[]
   stockMovements StockMovement[]
+  // fix-inv
+  stockAdjustments StockAdjustment[]
   supplierPayments SupplierPayment[]
   transfersCreated     StockTransfer[] @relation("StockTransferCreatedBy")
   transfersMoved       StockTransfer[] @relation("StockTransferTransferredBy")
@@ -1651,6 +1658,10 @@ model Product {
   /// Extra image URLs, after the main image.
   gallery        Json?
   sellBy         SellBy       @default(PIECE)
+  /// fix-inv: the "Sold by" unit shown on the form (its kind is copied into sellBy). Empty = the unit of sellBy's kind.
+  saleUnitId     String?
+  saleUnit       SaleUnit?    @relation(fields: [saleUnitId], references: [id], onDelete: SetNull)
+  stockAdjustments StockAdjustment[]
   preferredSupplierId String?
   preferredSupplier   Supplier? @relation("ProductPreferredSupplier", fields: [preferredSupplierId], references: [id], onDelete: SetNull)
   /// Ready-made pet house sold through the same checkout.
@@ -2251,6 +2262,8 @@ model ProductVariant {
   saleItems           SaleItem[]
   orderLines          PurchaseOrderLine[]
   stockMovements      StockMovement[]
+  // fix-inv
+  stockAdjustments    StockAdjustment[]
   stockHolds          StockHold[]
   transferLines       StockTransferLine[]
   vanReturnLines      VanReturnLine[]
@@ -2397,6 +2410,8 @@ model StockMovement {
 
   @@index([transferId])
   @@index([vanReturnId])
+  // fix-inv: the stock adjustment this ADJUSTMENT movement belongs to
+  stockAdjustment StockAdjustment?
 }
 
 model StockHold {
@@ -3674,4 +3689,67 @@ model CompanyProfile {
   logoFile       BusinessFile? @relation("CompanyLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
+}
+
+// ------------------------------------------------------------------ fix-inv
+// "Sold by" units and stock adjustments (docs/testing/units-images-stock-adjust.md).
+
+/// A unit products are sold by, per organisation ("Piece", "Weight (kg)", "Box", ...).
+/// `kind` keeps the stock behaviour: PIECE = whole numbers; WEIGHT = kg with up to 3 decimals,
+/// stock kept in grams and prices per kg. A product's sellBy is always its unit's kind.
+model SaleUnit {
+  id             String       @id @default(cuid())
+  /// NFR-13: optimistic-lock version, bumped on every write
+  version        Int          @default(1)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// Arabic name
+  name           String
+  nameEn         String
+  kind           SellBy       @default(PIECE)
+  isActive       Boolean      @default(true)
+  sortOrder      Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  products       Product[]
+
+  @@index([organizationId, sortOrder])
+}
+
+enum StockAdjustDirection {
+  ADD
+  REDUCE
+}
+
+/// One "Add" or "Reduce" from the Stock count & adjustment screen. Immutable; the stock itself
+/// moves through the ADJUSTMENT StockMovement it names.
+model StockAdjustment {
+  id              String               @id @default(cuid())
+  organizationId  String
+  organization    Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branchId        String
+  branch          Branch               @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantId       String?
+  variant         ProductVariant?      @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  direction       StockAdjustDirection
+  /// Stock units: pieces, or grams for weight goods.
+  quantity        Int
+  before          Int
+  after           Int
+  /// DAMAGED | EXPIRED | LOST | FOUND | GIFT | CORRECTION | OTHER
+  reasonCode      String
+  note            String?
+  /// Unit cost used (whole dirhams; per kg for weight goods) and the value moved.
+  unitCost        Int?
+  value           Int?
+  stockMovementId String?              @unique
+  stockMovement   StockMovement?       @relation(fields: [stockMovementId], references: [id], onDelete: SetNull)
+  userId          String?
+  user            User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt       DateTime             @default(now())
+
+  @@index([organizationId, branchId, createdAt])
+  @@index([productId])
 }

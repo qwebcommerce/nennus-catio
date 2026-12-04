@@ -23,6 +23,8 @@ import { coEntries } from "./translationsCo.js";
 import { hwEntries } from "./translationsHw.js";
 import { uxEntries } from "./translationsUx.js";
 import { dlgEntries } from "./translationsDlg.js";
+// fix-inv: units, extra images, stock count & adjustment (merged last: renames win)
+import { invEntries } from "./translationsInv.js";
 
 const entries = [
   ["common.loading", "جاري التحميل...", "Loading..."],
@@ -1190,7 +1192,7 @@ const entries = [
 ];
 
 const ROOT = {};
-for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries]) {
+for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...invEntries]) {
   const parts = path.split(".");
   let cur = ROOT;
   for (let i = 0; i < parts.length - 1; i++) {

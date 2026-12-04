@@ -74,8 +74,9 @@ export async function moveStock(tx, opts) {
   } else {
     await tx.inventory.update({ where: { id: row.id }, data });
   }
+  let movement = null;
   if (delta !== 0) {
-    await tx.stockMovement.create({
+    movement = await tx.stockMovement.create({
       data: {
         organizationId: orgId,
         productId,
@@ -92,7 +93,8 @@ export async function moveStock(tx, opts) {
       },
     });
   }
-  return { before: oldQty, after: nextQty, delta, unitCost: data.unitCost ?? row.unitCost };
+  // fix-inv: movementId lets a record (e.g. a stock adjustment) name the movement it wrote.
+  return { before: oldQty, after: nextQty, delta, unitCost: data.unitCost ?? row.unitCost, movementId: movement?.id ?? null };
 }
 
 /**
