@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { api, editErrorMessage, isStaleEdit } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { formatDateTime } from "../utils/qatarDate.js";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
 import { scanBeep, useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
@@ -19,6 +20,7 @@ const inp = {
 
 export default function Purchases() {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const { user } = useAuth();
   const nameOf = (row) => (locale === "en" ? row?.nameEn || row?.name : row?.name || row?.nameEn) || "";
   const branchId = useActiveBranchId();
@@ -163,7 +165,7 @@ export default function Purchases() {
   };
 
   const deleteSupplier = async (id) => {
-    if (!window.confirm(t("purchases.deleteSupplierConfirm"))) return;
+    if (!(await dlg.ask({ title: t("dlg.deleteSupplierTitle"), message: t("purchases.deleteSupplierConfirm"), confirmLabel: t("common.delete"), danger: true, testId: "dlg-supplier-delete" }))) return;
     setMsg("");
     try {
       await api(`/api/suppliers/${id}`, { method: "DELETE" });
@@ -476,6 +478,7 @@ export default function Purchases() {
           </tbody>
         </table>
       </div>
+      {dlg.element}
     </div>
   );
 }

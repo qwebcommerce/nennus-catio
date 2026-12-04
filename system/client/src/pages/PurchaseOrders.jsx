@@ -12,6 +12,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { PageTabs } from "../components/BizShared.jsx";
 import { PendingPayments, PendingStock, SupplierBalances } from "../components/PendingPanels.jsx";
 import { PoExtras } from "../components/PoExtras.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 // fix-rg: printable PO / status sheet / vouchers and the payment + receipt status pair
 import { PoDocument, SupplierVoucher } from "../components/docs/PurchaseDocs.jsx";
 import { StatusFilters, StatusPair, statusQuery } from "../components/docs/DocShared.jsx";
@@ -25,6 +26,7 @@ const emptyLine = () => ({ productId: "", variantId: "", quantity: "1", unitCost
 
 export default function PurchaseOrders() {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const branchId = useActiveBranchId();
   const [orders, setOrders] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
@@ -265,7 +267,7 @@ export default function PurchaseOrders() {
               <button type="button" onClick={() => openDoc({ type: "po", id: order.id })}>{t("doc.po.print")}</button>
               {order.status !== "DRAFT" ? <button type="button" onClick={() => openDoc({ type: "status", id: order.id })}>{t("doc.po.statusPrint")}</button> : null}
               {["DRAFT", "SENT"].includes(order.status) ? (
-                <button type="button" disabled={busy} onClick={() => window.confirm(t("po.confirmCancel")) && run(() => api(`/api/purchase-orders/${order.id}/cancel`, { method: "POST", body: { version: order.version } }), t("po.cancelled"))}>{t("po.cancel")}</button>
+                <button type="button" disabled={busy} onClick={async () => (await dlg.ask({ title: t("po.cancel"), message: t("po.confirmCancel"), confirmLabel: t("po.cancel"), cancelLabel: t("dlg.back"), danger: true, testId: "dlg-po-cancel" })) && run(() => api(`/api/purchase-orders/${order.id}/cancel`, { method: "POST", body: { version: order.version } }), t("po.cancelled"))}>{t("po.cancel")}</button>
               ) : null}
             </div>
             <PoExtras order={order} suppliers={suppliers} onChanged={load} setMsg={setMsg} onVoucher={openVoucher} />
@@ -274,6 +276,7 @@ export default function PurchaseOrders() {
       })}
       <SupplierBills suppliers={suppliers} refreshKey={orders} onVoucher={openVoucher} />
       </>) : null}
+      {dlg.element}
     </div>
   );
 }

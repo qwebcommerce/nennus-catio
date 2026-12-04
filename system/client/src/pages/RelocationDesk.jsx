@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api, editErrorMessage, isStaleEdit } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { statusLabel } from "../utils/statusLabels.js";
 import { formatDateTime } from "../utils/qatarDate.js";
 import { money2, toDirhams } from "../utils/money.js";
@@ -16,6 +17,7 @@ const NEXT = {
 
 export default function RelocationDesk() {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const [rows, setRows] = useState([]);
   const [quote, setQuote] = useState({});
   const [bankRef, setBankRef] = useState({});
@@ -54,15 +56,27 @@ export default function RelocationDesk() {
   const fail = (e) => setMsg(e.message);
   const captured = (row) => (row.payments || []).filter((p) => p.kind === "PAYMENT" && ["CAPTURED", "REJECTED"].includes(p.status)).reduce((s, p) => s + toDirhams(p.amount), 0) / 100;
   const refunded = (row) => (row.payments || []).filter((p) => p.kind === "REFUND" && ["CAPTURED", "PENDING"].includes(p.status)).reduce((s, p) => s + toDirhams(p.amount), 0) / 100;
-  const setStatus = (row, status) => {
+  const setStatus = async (row, status) => {
     const body = { status };
     if (status === "CANCELLED" && captured(row) - refunded(row) > 0) {
-      if (window.confirm(t("shop.refundDecision"))) body.refundDecision = "FULL_REFUND";
+      // FR-64: one dialog for the refund decision; keeping the payment needs a reason (the server requires it).
+      const choice = await dlg.form({
+        title: t("dlg.relocCancelTitle"),
+        message: t("dlg.relocCancelMsg", { amount: money2(toDirhams(captured(row)) - toDirhams(refunded(row))) }),
+        fields: [
+          { name: "decision", type: "radio", defaultValue: "FULL_REFUND", options: [{ value: "FULL_REFUND", label: t("dlg.relocRefundFull") }, { value: "NO_REFUND", label: t("dlg.relocKeep") }] },
+          { name: "note", type: "text", label: t("shop.keepReason"), show: (v) => v.decision === "NO_REFUND" },
+        ],
+        confirmLabel: t("dlg.cancelRequest"),
+        cancelLabel: t("dlg.back"),
+        danger: true,
+        testId: "dlg-reloc-cancel",
+      });
+      if (!choice) return;
+      if (choice.decision === "FULL_REFUND") body.refundDecision = "FULL_REFUND";
       else {
-        const note = window.prompt(t("shop.keepReason"));
-        if (!note) return;
         body.refundDecision = "NO_REFUND";
-        body.note = note;
+        body.note = choice.note;
       }
     }
     api(`/api/relocation/${row.id}/status`, { method: "POST", body }).then(load).catch(fail);
@@ -118,9 +132,11 @@ export default function RelocationDesk() {
             </>
           ) : null}
           {captured(row) - refunded(row) > 0 ? (
-            <button type="button" onClick={() => {
-              const amount = window.prompt(t("shop.refundAmount"), money2(toDirhams(captured(row)) - toDirhams(refunded(row))));
-              if (!amount) return;
+            <button type="button" onClick={async () => {
+              const max = money2(toDirhams(captured(row)) - toDirhams(refunded(row)));
+              const v = await dlg.form({ title: t("dlg.refundTitle", { ref: row.reference || row.id }), fields: [{ name: "amount", type: "money", label: t("shop.refundAmount"), max, defaultValue: max }], confirmLabel: t("shop.refund"), danger: true, testId: "dlg-reloc-refund" });
+              if (!v) return;
+              const amount = v.amount;
               api(`/api/relocation/${row.id}/refund`, { method: "POST", body: { amount: Number(amount) } }).then(load).catch(fail);
             }}>{t("shop.refund")}</button>
           ) : null}
@@ -131,6 +147,7 @@ export default function RelocationDesk() {
           </div>
         </article>
       ))}
+      {dlg.element}
     </div>
   );
 }

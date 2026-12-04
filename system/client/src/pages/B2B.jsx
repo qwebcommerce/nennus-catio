@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, editErrorMessage, resolveApiErrorMessage } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { branchDisplayName } from "../utils/displayLabels.js";
 import { formatDate, formatDateTime, qatarYmd } from "../utils/qatarDate.js";
@@ -450,6 +451,7 @@ function PrintHeader({ title, reference }) {
 
 function NoteDetail({ id, onBack, onOpenInvoice }) {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const { canModule } = useAuth();
   const [note, setNote] = useState(null);
   const [msg, setMsg] = useState("");
@@ -555,8 +557,9 @@ function NoteDetail({ id, onBack, onOpenInvoice }) {
             type="button"
             className="btn-touch"
             disabled={busy}
-            onClick={() => {
-              const reason = window.prompt(t("b2b.cancelReason"));
+            onClick={async () => {
+              // The server requires a reason (REASON_REQUIRED): the dialog asks for it before sending.
+              const reason = await dlg.askText({ title: t("b2b.cancelNote"), message: t("dlg.cancelReasonHint"), label: t("b2b.cancelReason"), maxLength: 300, confirmLabel: t("b2b.cancelNote"), cancelLabel: t("dlg.back"), danger: true, testId: "dlg-b2b-note-cancel" });
               if (reason) act(() => api(`/api/b2b/delivery-notes/${note.id}/cancel`, { method: "POST", body: { version: note.version, reason } }), t("b2b.cancelledOk"));
             }}
           >
@@ -564,6 +567,7 @@ function NoteDetail({ id, onBack, onOpenInvoice }) {
           </button>
         ) : null}
       </div>
+      {dlg.element}
     </div>
   );
 }
@@ -606,6 +610,7 @@ function InvoicesList({ meta, onOpen }) {
 
 function InvoiceDetail({ id, meta, onBack, onOpenNote, onOpenReceipt }) {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const { canModule } = useAuth();
   const [inv, setInv] = useState(null);
   const [msg, setMsg] = useState("");
@@ -636,7 +641,7 @@ function InvoiceDetail({ id, meta, onBack, onOpenNote, onOpenReceipt }) {
     }
   };
   const cancel = async () => {
-    const reason = window.prompt(t("b2b.cancelReason"));
+    const reason = await dlg.askText({ title: t("b2b.cancelInvoice"), message: t("dlg.cancelReasonHint"), label: t("b2b.cancelReason"), maxLength: 300, confirmLabel: t("b2b.cancelInvoice"), cancelLabel: t("dlg.back"), danger: true, testId: "dlg-b2b-invoice-cancel" });
     if (!reason) return;
     setBusy(true);
     try {
@@ -766,6 +771,7 @@ function InvoiceDetail({ id, meta, onBack, onOpenNote, onOpenReceipt }) {
       {inv.status === "ISSUED" && !inv.receipts.length && canModule("b2b", "delete") ? (
         <div className="biz-actions"><button type="button" className="btn-touch" disabled={busy} onClick={cancel}>{t("b2b.cancelInvoice")}</button></div>
       ) : null}
+      {dlg.element}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { statusLabel } from "../utils/statusLabels.js";
 import { formatDateTime } from "../utils/qatarDate.js";
 import { money2, riyals, toDirhams } from "../utils/money.js";
@@ -16,6 +17,7 @@ const NEXT = {
 
 export default function OnlineOrders() {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const [rows, setRows] = useState([]);
   const [msg, setMsg] = useState("");
   const [day, setDay] = useState("");
@@ -112,10 +114,23 @@ export default function OnlineOrders() {
             </div>
           ) : null}
           {row.gatewayPaymentId && Number(row.amountPaid) > refunded(row) ? (
-            <button type="button" onClick={() => {
-              const amount = window.prompt(t("shop.refundAmount"), money2(toDirhams(row.amountPaid) - toDirhams(refunded(row))));
-              if (!amount) return;
-              const restock = row.webStatus !== "CANCELLED" && window.confirm(t("shop.restock"));
+            <button type="button" onClick={async () => {
+              // One dialog: the amount (checked against what is still refundable) and, unless the order
+              // is already cancelled, whether the goods go back to stock.
+              const max = money2(toDirhams(row.amountPaid) - toDirhams(refunded(row)));
+              const v = await dlg.form({
+                title: t("dlg.refundTitle", { ref: row.reference || row.id }),
+                fields: [
+                  { name: "amount", type: "money", label: t("shop.refundAmount"), max, defaultValue: max },
+                  ...(row.webStatus !== "CANCELLED" ? [{ name: "restock", type: "checkbox", label: t("dlg.restock"), defaultValue: false }] : []),
+                ],
+                confirmLabel: t("shop.refund"),
+                danger: true,
+                testId: "dlg-order-refund",
+              });
+              if (!v) return;
+              const amount = v.amount;
+              const restock = row.webStatus !== "CANCELLED" && Boolean(v.restock);
               api(`/api/online-orders/${row.id}/refund`, { method: "POST", body: { amount: Number(amount), restock } }).then(load).catch((e) => setMsg(e.message));
             }}>{t("shop.refund")}</button>
           ) : null}
@@ -132,6 +147,7 @@ export default function OnlineOrders() {
           </div>
         </article>
       ))}
+      {dlg.element}
     </div>
   );
 }

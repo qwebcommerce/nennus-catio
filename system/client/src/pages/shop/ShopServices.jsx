@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../api/client.js";
 import { useI18n } from "../../context/LanguageContext.jsx";
+import useUxDialog from "../../components/useUxDialog.jsx";
 import { qatarDateTime, qatarTime, qatarToday } from "../../utils/qatarTime.js";
 import { statusLabel } from "../../utils/statusLabels.js";
 import { formatDateTime } from "../../utils/qatarDate.js";
@@ -157,6 +158,7 @@ function returnQuery() {
 export function ShopBookings() {
   const { id } = useParams();
   const { t, locale } = useI18n();
+  const dlg = useUxDialog({ variant: "shop" });
   const [rows, setRows] = useState([]);
   const [one, setOne] = useState(null);
   const [msg, setMsg] = useState("");
@@ -165,8 +167,8 @@ export function ShopBookings() {
     else shopApi("/api/shop/grooming/bookings").then(setRows).catch((e) => setMsg(e.message));
   };
   useEffect(() => { load(); }, [id]);
-  const cancel = (bookingId) => {
-    if (!window.confirm(t("shop.confirmCancelBooking"))) return;
+  const cancel = async (bookingId) => {
+    if (!(await dlg.ask({ title: t("dlg.cancelBookingTitle"), message: t("shop.confirmCancelBooking"), confirmLabel: t("dlg.cancelBookingTitle"), cancelLabel: t("dlg.back"), danger: true, testId: "dlg-shop-booking-cancel" }))) return;
     shopApi(`/api/shop/grooming/bookings/${bookingId}/cancel`, { method: "POST", body: {} }).then(load).catch((e) => setMsg(e.message));
   };
   return (
@@ -192,6 +194,7 @@ export function ShopBookings() {
         <Link key={row.id} to={`/shop/grooming/bookings/${row.id}`}>{row.reference} · {statusLabel("booking", row.status, locale)} · {qatarDateTime(row.startAt, locale)}</Link>
       ))}
       {msg ? <div>{msg}</div> : null}
+      {dlg.element}
     </div>
   );
 }

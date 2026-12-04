@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, editErrorMessage, isStaleEdit } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
 import { fromQatarInput, qatarTime, qatarToday, toQatarInput } from "../utils/qatarTime.js";
 
@@ -32,6 +33,7 @@ function toInputDateTimeLocal(d) {
 
 export default function Appointments() {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const branchId = useActiveBranchId();
   const showPetFields = true;
   const [customers, setCustomers] = useState([]);
@@ -109,10 +111,21 @@ export default function Appointments() {
       setMsg(t("appointments.needBranch"));
       return;
     }
-    const name = window.prompt(t("appointments.promptServiceName"));
-    if (!name?.trim()) return;
-    const durationMin = Number(window.prompt(t("appointments.promptDuration"), "60") || "60");
-    const price = Number(window.prompt(t("appointments.promptPrice"), "80") || "0");
+    // One form dialog instead of three prompts; duration follows the server's 10–360 minute range.
+    const v = await dlg.form({
+      title: t("dlg.newServiceTitle"),
+      fields: [
+        { name: "name", type: "text", label: t("appointments.promptServiceName"), maxLength: 120 },
+        { name: "durationMin", type: "int", label: t("appointments.promptDuration"), min: 10, max: 360, defaultValue: "60" },
+        { name: "price", type: "money", allowZero: true, label: `${t("appointments.promptPrice")} (QAR)`, defaultValue: "80" },
+      ],
+      confirmLabel: t("dlg.addService"),
+      testId: "dlg-new-service",
+    });
+    if (!v) return;
+    const name = v.name;
+    const durationMin = Number(v.durationMin);
+    const price = Number(v.price);
     setMsg("");
     try {
       const row = await api("/api/appointments/services", {
@@ -182,9 +195,11 @@ export default function Appointments() {
     const out = rows.filter((p) => p.kind === "REFUND" && ["CAPTURED", "PENDING"].includes(p.status)).reduce((s, p) => s + toDirhams(p.amount), 0);
     return riyals(inn - out);
   };
-  const refund = (a) => {
-    const amount = window.prompt(t("shop.refundAmount"), String(paidLeft(a).toFixed(2)));
-    if (!amount) return;
+  const refund = async (a) => {
+    const max = paidLeft(a).toFixed(2);
+    const v = await dlg.form({ title: t("dlg.refundTitle", { ref: a.reference || a.id }), fields: [{ name: "amount", type: "money", label: t("shop.refundAmount"), max, defaultValue: max }], confirmLabel: t("shop.refund"), danger: true, testId: "dlg-booking-refund" });
+    if (!v) return;
+    const amount = v.amount;
     api(`/api/appointments/${a.id}/refund`, { method: "POST", body: { amount: Number(amount) } }).then(loadAppointments).catch(fail);
   };
 
@@ -409,9 +424,15 @@ export default function Appointments() {
                         </button>
                       ) : null}
                       {MOVABLE.includes(a.status) ? (
-                        <button className="btn-touch" type="button" onClick={() => {
-                          const next = window.prompt(`${t("shop.moveBooking")} (${t("shop.qatarTime")})`, toQatarInput(a.startAt));
-                          if (!next) return;
+                        <button className="btn-touch" type="button" onClick={async () => {
+                          const v = await dlg.form({
+                            title: t("dlg.moveTitle"),
+                            fields: [{ name: "startAt", type: "datetime", label: `${t("shop.moveBooking")} (${t("shop.qatarTime")})`, hint: t("dlg.moveHint"), defaultValue: toQatarInput(a.startAt) }],
+                            confirmLabel: t("shop.move"),
+                            testId: "dlg-booking-move",
+                          });
+                          if (!v) return;
+                          const next = v.startAt;
                           const start = fromQatarInput(next.trim().slice(0, 16));
                           if (!start) return;
                           api(`/api/appointments/${a.id}`, { method: "PATCH", body: { startAt: start, version: a.version } }).then(loadAppointments).catch((x) => editFailed(x, "appointments.msgStatusFail"));
@@ -444,6 +465,7 @@ export default function Appointments() {
           </table>
         </div>
       </div>
+      {dlg.element}
     </div>
   );
 }

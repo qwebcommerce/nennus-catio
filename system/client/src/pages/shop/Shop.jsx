@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, editErrorMessage, isStaleEdit } from "../../api/client.js";
 import { useI18n } from "../../context/LanguageContext.jsx";
+import useUxDialog from "../../components/useUxDialog.jsx";
 import { readCart, writeCart } from "../../site/cartStore.js";
 import { CartLines } from "./CartLines.jsx";
 import { statusLabel } from "../../utils/statusLabels.js";
@@ -487,6 +488,7 @@ function returnQuery() {
 export function ShopOrders() {
   const { id } = useParams();
   const { t, locale } = useI18n();
+  const dlg = useUxDialog({ variant: "shop" });
   const [rows, setRows] = useState([]);
   const [one, setOne] = useState(null);
   const [msg, setMsg] = useState("");
@@ -495,7 +497,7 @@ export function ShopOrders() {
     else shopApi("/api/shop/orders").then(setRows).catch((e) => setMsg(e.message));
   }, [id]);
   const cancel = async () => {
-    if (!window.confirm(t("shop.confirmCancel"))) return;
+    if (!(await dlg.ask({ title: t("dlg.cancelOrderTitle"), message: t("shop.confirmCancel"), confirmLabel: t("dlg.cancelOrderTitle"), cancelLabel: t("dlg.back"), danger: true, testId: "dlg-shop-order-cancel" }))) return;
     setMsg("");
     try {
       await shopApi(`/api/shop/orders/${id}/cancel`, { method: "POST", body: {} });
@@ -522,6 +524,7 @@ export function ShopOrders() {
           </>
         ) : <p>{msg || t("common.loading")}</p>}
         <Link to="/shop/orders">{t("shop.orders")}</Link>
+        {dlg.element}
       </div>
     );
   }

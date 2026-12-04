@@ -7,6 +7,7 @@ import { branchDisplayName } from "../utils/displayLabels.js";
 import { ROLE_OPTIONS, roleNeedsBranch, roleOptionsFor } from "../lib/roles.js";
 import { formatDate } from "../utils/qatarDate.js";
 import UxDialog from "../components/UxDialog.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 
 export default function Users() {
   const { t, locale } = useI18n();
@@ -32,6 +33,7 @@ export default function Users() {
   const [dlg, setDlg] = useState(null);
   const [dlgBusy, setDlgBusy] = useState(false);
   const [dlgError, setDlgError] = useState("");
+  const popup = useUxDialog();
 
   const activeCount = users.filter((u) => u.active !== false && !u.removedAt).length;
   const atLimit = activeCount >= maxUsers;
@@ -123,7 +125,7 @@ export default function Users() {
   const updateRole = async (u, role) => {
     if (u.isOrgOwner) return;
     // A role change signs the person out so their menus and rights reload.
-    if (!confirm(t("users.confirmRoleChange", { name: u.name, role: t(`role.${role}`) }))) {
+    if (!(await popup.ask({ title: t("dlg.roleTitle"), message: t("users.confirmRoleChange", { name: u.name, role: t(`role.${role}`) }), confirmLabel: t("dlg.roleTitle"), testId: "dlg-role" }))) {
       await load();
       return;
     }
@@ -532,6 +534,7 @@ export default function Users() {
           </label>
         ) : null}
       </UxDialog>
+      {popup.element}
     </div>
   );
 }

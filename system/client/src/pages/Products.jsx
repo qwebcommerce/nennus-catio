@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 import { api, apiBlob, apiUploadExcel, apiUploadImage, editErrorMessage, isStaleEdit, resolveRowMessage } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { productDisplayName } from "../utils/productName.js";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
@@ -61,6 +62,7 @@ function emptyProductForm() {
 function ProductsMain() {
   const { user, isAdmin, can, canModule } = useAuth();
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const { showToast } = useToast();
   const { classFor } = usePrintSettings();
   const [list, setList] = useState([]);
@@ -499,7 +501,7 @@ function ProductsMain() {
   };
 
   const remove = async (id) => {
-    if (!confirm(t("products.confirmDelete"))) return;
+    if (!(await dlg.ask({ title: t("dlg.deleteProductTitle"), message: t("products.confirmDelete"), confirmLabel: t("common.delete"), danger: true, testId: "dlg-product-delete" }))) return;
     try {
       await api(`/api/products/${id}`, { method: "DELETE" });
       showToast(t("products.toastDeleted"), "success");
@@ -603,7 +605,7 @@ function ProductsMain() {
 
   const bulkDelete = async () => {
     if (selectedIds.length === 0 || !isAdmin) return;
-    if (!confirm(t("products.bulkConfirmDelete", { n: selectedIds.length }))) return;
+    if (!(await dlg.ask({ title: t("dlg.bulkDeleteTitle", { n: selectedIds.length }), message: t("products.bulkConfirmDelete", { n: selectedIds.length }), confirmLabel: t("common.delete"), danger: true, testId: "dlg-products-bulk-delete" }))) return;
     setBulkBusy(true);
     const toDelete = [...selectedIds];
     let ok = 0;
@@ -1956,6 +1958,7 @@ function ProductsMain() {
       >
         <BarcodeLabelPrint product={printProduct} code={printBarcodeCode} />
       </div>
+      {dlg.element}
     </div>
   );
 }
