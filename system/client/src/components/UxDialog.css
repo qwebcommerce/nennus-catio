@@ -89,3 +89,41 @@
 .audit-table.ux-audit-table th:nth-child(4), .audit-table.ux-audit-table td:nth-child(4) { width: 12%; }
 .audit-table.ux-audit-table th:nth-child(5), .audit-table.ux-audit-table td:nth-child(5) { width: 15%; }
 .audit-table.ux-audit-table th:nth-child(6), .audit-table.ux-audit-table td:nth-child(6) { width: 26%; }
+
+/* fix-dlg: form dialogs (useUxDialog) — field errors, checkboxes / radios, shop theme. */
+.ux-field > label { font-weight: 600; }
+.ux-field input[aria-invalid="true"] { border-color: var(--danger); }
+.ux-field__error { color: var(--danger); font-size: 13px; }
+.ux-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.ux-check input { width: 22px; height: 22px; margin: 0; flex: 0 0 auto; }
+.ux-radios { border: 0; margin: 0; padding: 0; display: grid; gap: 2px; min-width: 0; }
+.ux-radios legend { padding: 0; margin-bottom: 4px; font-weight: 600; font-size: 13px; }
+.ux-dialog-overlay { z-index: 1000; }
+@media (max-width: 480px) {
+  .ux-dialog-overlay { padding: 10px; align-items: end; }
+  .ux-dialog__actions { flex-direction: column-reverse; }
+  .ux-dialog__actions .ux-btn { width: 100%; }
+}
+
+/* The website (shop) theme: rendered inside .site-public so its colours, fonts and buttons apply. */
+.ux-dialog--shop {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  padding: 22px;
+  box-shadow: 0 20px 50px rgba(11, 35, 59, 0.18);
+  font-family: var(--font-body);
+}
+.ux-dialog--shop .ux-dialog__title { font-family: var(--font-display); font-size: 22px; font-weight: 600; }
+.ux-dialog--shop .ux-dialog__error, .ux-dialog--shop .ux-field__error { color: #b42318; }
+.ux-dialog.ux-dialog--shop .ux-btn { min-height: 44px; font-size: 13px; }
+.ux-dialog.ux-dialog--shop .ux-btn--danger { background: #b42318; border-color: #b42318; color: #fff; }
+.ux-dialog-overlay--shop { background: rgba(11, 35, 59, 0.45); }
