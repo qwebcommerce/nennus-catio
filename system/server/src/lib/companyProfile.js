@@ -91,7 +91,8 @@ export async function ensureCompanyProfile(db, orgId) {
 export async function readCompanyProfile(orgId, db = prisma) {
   const row = await db.companyProfile.findUnique({ where: { organizationId: orgId }, select: PROFILE_SELECT });
   if (row) return row;
-  return { id: null, version: null, ...DEFAULT_COMPANY, logoFileId: null, logoFile: null, updatedAt: null };
+  // version 1: the row is created with the defaults (version 1) on the first save.
+  return { id: null, version: 1, ...DEFAULT_COMPANY, logoFileId: null, logoFile: null, updatedAt: null };
 }
 
 // Uploaded logo bytes by file id (a file never changes: a new upload is a new file).
