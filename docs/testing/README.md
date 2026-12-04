@@ -194,5 +194,6 @@ Each feature has its own write-up in this folder:
 | Accounting reports: statements, customer / supplier aging, stock valuation, bank and cash reconciliation, fixed assets, exports, audit log | `accounting-reports.md` |
 | Product pricing: purchase / selling / wholesale price, margins, Costs permission, product profitability | `product-pricing.md` |
 | Company details and logo on every receipt, document and PDF (company profile in Settings) | `company-profile-receipts.md` |
+| Shop hardware: 80 mm receipt printer, cash drawer (no-sale), USB barcode scanner (Arabic layout), touch terminal, Devices page | `shop-hardware.md` |
 
 To explain access to the client, open **Setup & admin → Who sees what** in the staff app and print it.
