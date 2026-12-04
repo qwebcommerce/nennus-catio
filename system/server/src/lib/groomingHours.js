@@ -134,31 +134,102 @@ const BLOCKING = ["BOOKED", "CONFIRMED", "CHECKED_IN", "IN_PROGRESS"];
  * this row's weekday and hours, and that no OTHER active row of that day also covers.
  * Appointments do not reference a schedule row (no FK); this is the dependency by time.
  */
-export async function futureBookingsIn(db, organizationId, row, now = new Date()) {
-  const open = minutesOfTime(row.startTime);
-  const close = minutesOfTime(row.endTime);
-  if (open == null || close == null) return 0;
-  const candidates = await db.appointment.findMany({
+/** Upcoming bookings that still hold a place (not cancelled / finished; unpaid holds still running). */
+async function upcomingBookings(db, organizationId, now) {
+  const rows = await db.appointment.findMany({
     where: {
       organizationId,
       startAt: { gte: now },
       OR: [{ status: { in: BLOCKING } }, { status: "PENDING_PAYMENT", holdExpiresAt: { gt: now } }],
     },
-    select: { startAt: true, endAt: true },
+    select: { id: true, startAt: true, endAt: true },
     take: 5000,
   });
+  return rows.map((a) => {
+    const p = qatarParts(a.startAt);
+    const len = Math.round(((a.endAt?.getTime?.() ?? a.startAt.getTime()) - a.startAt.getTime()) / 60000);
+    return { id: a.id, startAt: a.startAt, weekday: p.weekday, start: p.minutes, end: p.minutes + len, day: Math.floor((a.startAt.getTime() + 3 * 3600000) / 86400000) }; // Qatar date (UTC+3, no DST)
+  });
+}
+
+const spanOf = (row) => ({ open: minutesOfTime(row.startTime), close: minutesOfTime(row.endTime) });
+const fits = (b, s) => s.open != null && s.close != null && b.start >= s.open && b.end <= s.close;
+
+/**
+ * Bookings that depend on `row`: their start falls in its weekday and hours, and no OTHER
+ * active row of that day also covers them. Appointments do not reference a schedule row
+ * (no FK); this is the dependency by time.
+ */
+async function dependentBookings(db, organizationId, row, now) {
+  const own = spanOf(row);
+  if (own.open == null || own.close == null) return [];
+  const all = await upcomingBookings(db, organizationId, now);
   const others = (await db.groomingSchedule.findMany({
     where: { organizationId, weekday: row.weekday, isActive: true, NOT: { id: row.id } },
-  })).map((o) => ({ open: minutesOfTime(o.startTime), close: minutesOfTime(o.endTime) }));
-  let n = 0;
-  for (const a of candidates) {
-    const p = qatarParts(a.startAt);
-    if (p.weekday !== row.weekday || p.minutes < open || p.minutes >= close) continue;
-    const end = p.minutes + Math.round(((a.endAt?.getTime?.() ?? a.startAt.getTime()) - a.startAt.getTime()) / 60000);
-    const coveredElsewhere = others.some((o) => o.open != null && o.close != null && p.minutes >= o.open && end <= o.close);
-    if (!coveredElsewhere) n++;
+  })).map(spanOf);
+  return all.filter((b) => b.weekday === row.weekday && b.start >= own.open && b.start < own.close && !others.some((o) => fits(b, o)));
+}
+
+export async function futureBookingsIn(db, organizationId, row, now = new Date()) {
+  return (await dependentBookings(db, organizationId, row, now)).length;
+}
+
+/** Largest number of the given bookings running at the same moment on one date. */
+function peakAtOnce(bookings) {
+  const byDay = new Map();
+  for (const b of bookings) {
+    const list = byDay.get(b.day) || [];
+    list.push([b.start, 1], [b.end, -1]);
+    byDay.set(b.day, list);
   }
-  return n;
+  let peak = 0;
+  for (const events of byDay.values()) {
+    events.sort((x, y) => x[0] - y[0] || x[1] - y[1]); // an end at 12:00 frees the place before a 12:00 start
+    let cur = 0;
+    for (const [, d] of events) { cur += d; if (cur > peak) peak = cur; }
+  }
+  return peak;
+}
+
+/**
+ * fix-loc: an edit may not strand upcoming bookings. Bookings that depend on the row today must
+ * still fit (start and end) inside the edited hours of an active row, and the edited capacity
+ * must hold the most of them that run at the same time. Closing the row (isActive=false) is
+ * the way to stop new bookings while keeping existing ones, so it is not checked here.
+ * Throws 409 SCHEDULE_EDIT_STRANDS with { usage: { outside, peak } }.
+ */
+export async function assertEditKeepsBookings(db, organizationId, existing, merged, now = new Date()) {
+  if (merged.isActive === false) return;
+  const deps = await dependentBookings(db, organizationId, existing, now);
+  if (!deps.length) return;
+  const span = spanOf(merged);
+  const before = spanOf(existing);
+  // Stranded: the start leaves the hours (or the day changes), or a booking that fitted before no
+  // longer fits. A legacy booking that already ran past the old close does not block an edit that
+  // keeps its start inside the hours.
+  const outside = deps.filter((b) => b.weekday !== merged.weekday || b.start < span.open || b.start >= span.close || (fits(b, before) && !fits(b, span)));
+  const dayAr = DAYS_AR[existing.weekday];
+  const dayEn = DAYS_EN[existing.weekday];
+  const range = `${existing.startTime}-${existing.endTime}`;
+  if (outside.length) {
+    throw apiErr(
+      409,
+      "SCHEDULE_EDIT_STRANDS",
+      `لا يمكن تعديل ساعات ${dayAr} ${ltr(range)} بهذا الشكل: ${outside.length} حجز قادم سيصبح خارج الساعات. انقل الحجوزات أو ألغها أولاً، أو أضف فترة جديدة بدلاً من التعديل.`,
+      `${dayEn} ${range} can't be changed like this: ${outside.length} upcoming booking(s) would fall outside the hours. Move or cancel those bookings first, or add a new slot instead.`,
+      { usage: { outside: outside.length, bookings: deps.length } },
+    );
+  }
+  const peak = peakAtOnce(deps);
+  if (peak > Number(merged.capacity)) {
+    throw apiErr(
+      409,
+      "SCHEDULE_EDIT_STRANDS",
+      `لا يمكن خفض السعة إلى ${merged.capacity}: يوجد ${peak} حجز قادم في نفس الوقت ضمن ساعات ${dayAr} ${ltr(range)}.`,
+      `The capacity can't go down to ${merged.capacity}: ${peak} upcoming bookings run at the same time in ${dayEn} ${range}.`,
+      { usage: { peak, bookings: deps.length } },
+    );
+  }
 }
 
 export function inUseError(row, n) {

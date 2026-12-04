@@ -37,6 +37,11 @@ Two people adding overlapping hours at the same moment: only one is saved.
 - The list is sorted by day, then start time.
 - **Edit** opens the row in place: day, from, to, capacity. Enter saves, Escape cancels. If someone else changed the
   row meanwhile, the screen says so and reloads it.
+- An edit may not strand upcoming bookings. Bookings that depend on the slot (their time is in it and no other open
+  slot covers them) must still fit inside the new day and hours, and the new capacity must hold the most of them
+  that run at the same time. Otherwise the row shows *"… can't be changed like this: N upcoming booking(s) would fall
+  outside the hours"* or *"The capacity can't go down to N …"* and nothing changes. Closing (deactivating) the slot is
+  always allowed, because it keeps the bookings already made.
 - **Delete** opens a dialog. If no upcoming booking falls in those hours it deletes the slot. If upcoming bookings fall
   in them (and no other open slot covers them), the dialog shows how many and offers **Deactivate instead**: the slot
   stops taking new bookings and the bookings already made stay. It can be deleted once those bookings are done,
@@ -47,7 +52,8 @@ Two people adding overlapping hours at the same moment: only one is saved.
 
 **Check:** add Mon 09:00-12:00 → added; add Mon 09:00-12:00 again → refused naming 09:00-12:00; add Mon 12:00-15:00 → added;
 edit the 12:00 row to start 11:00 → refused in the row; change capacity → saved; book a grooming in a slot next week,
-then Delete that slot → the dialog shows 1 booking and offers Deactivate instead.
+then Delete that slot → the dialog shows 1 booking and offers Deactivate instead; Edit that slot to start after the
+booking → refused with 1 booking outside the hours; lower its capacity below the bookings at the same time → refused.
 
 ## Automated tests
 

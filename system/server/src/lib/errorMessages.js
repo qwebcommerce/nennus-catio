@@ -870,6 +870,9 @@ const PATTERNS = [
   // fix-loc: grooming hours overlap / delete refused while upcoming bookings fall in them
   { ar: "ساعات {day} {range} تتداخل مع الساعات الموجودة {range2}. يمكن أن يكون لليوم عدة فترات لكن دون تداخل؛ لزيادة الحجوزات في نفس الوقت عدّل السعة.", en: "{day} {range} overlaps the existing hours {range2}. A day can have several slots, but they can't overlap; to take more bookings at once, change the capacity." },
   { ar: "لا يمكن حذف ساعات {day} {range}: {n} حجز قادم يقع فيها. عطّلها لإيقاف الحجوزات الجديدة.", en: "{day} {range} can't be deleted: {n} upcoming booking(s) fall in these hours. Deactivate it to stop new bookings." },
+  // fix-loc: an edit of grooming hours may not strand upcoming bookings
+  { ar: "لا يمكن تعديل ساعات {day} {range} بهذا الشكل: {n} حجز قادم سيصبح خارج الساعات. انقل الحجوزات أو ألغها أولاً، أو أضف فترة جديدة بدلاً من التعديل.", en: "{day} {range} can't be changed like this: {n} upcoming booking(s) would fall outside the hours. Move or cancel those bookings first, or add a new slot instead." },
+  { ar: "لا يمكن خفض السعة إلى {cap}: يوجد {n} حجز قادم في نفس الوقت ضمن ساعات {day} {range}.", en: "The capacity can't go down to {cap}: {n} upcoming bookings run at the same time in {day} {range}." },
   // fix-inv: sale units in use / stock adjustment below zero
   { ar: "وحدة البيع مستخدمة في {n} منتج. عطّلها بدلاً من الحذف.", en: "This sale unit is used by {n} product(s). Deactivate it instead." },
   { ar: "لا يمكن تغيير نوع الوحدة لأن {n} منتج يستخدمها", en: "The unit's kind can't change while {n} product(s) use it" },

@@ -10,7 +10,7 @@ import { writeAudit } from "../lib/auditLog.js";
 import { checkGatewayPayment } from "../lib/paymentLookup.js";
 import { assertVersion, clientVersion, isStaleEditError, requireVersion, staleEditError, versionedUpdate } from "../lib/recordVersion.js";
 import { mailCustomer } from "../lib/mailer.js";
-import { assertNoOverlap, futureBookingsIn, hoursSummary, inUseError, lockHours, overlapsOf, readHours, sendHoursError, sortHours } from "../lib/groomingHours.js";
+import { assertEditKeepsBookings, assertNoOverlap, futureBookingsIn, hoursSummary, inUseError, lockHours, overlapsOf, readHours, sendHoursError, sortHours } from "../lib/groomingHours.js";
 import { claimCoupon, commitCoupon, couponErrorBody, isCouponError, releaseCouponFor } from "../lib/coupons.js";
 import { priceGrooming, priceBody } from "../lib/groomingPrice.js";
 
@@ -199,6 +199,9 @@ router.patch("/schedule/:id", requireModule("grooming", "edit"), async (req, res
       assertVersion(existing, version);
       const { data, merged } = readHours(req.body || {}, existing);
       await assertNoOverlap(tx, orgId, merged, existing.id);
+      // Lock the day's rows the way bookings do (claimSlot), so no booking lands while we check.
+      await tx.$queryRaw`SELECT id FROM "GroomingSchedule" WHERE "organizationId" = ${orgId} AND weekday IN (${existing.weekday}, ${merged.weekday}) ORDER BY id FOR UPDATE`;
+      await assertEditKeepsBookings(tx, orgId, existing, merged);
       const saved = await versionedUpdate(tx, "groomingSchedule", { id: existing.id, version, data });
       await writeAudit({ userId: req.user.sub, action: "GROOMING_SCHEDULE_UPDATE", entityType: "GroomingSchedule", entityId: saved.id, summary: `${hoursSummary(existing)} -> ${hoursSummary(saved)}` }, tx);
       return saved;
