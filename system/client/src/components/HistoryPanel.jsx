@@ -17,20 +17,28 @@ export function usePagedHistory(path, query, setMsg) {
   const [totals, setTotals] = useState(null);
   const [cursor, setCursor] = useState(null);
   const [done, setDone] = useState(false);
-  const [loading, setLoading] = useState(false);
+  // Starts as loading so the "nothing found" row never flashes before the first page arrives.
+  const [loading, setLoading] = useState(true);
   const gen = useRef(0);
   const busy = useRef(false);
 
+  // The next page's cursor lives in a ref so a "load more" fired before React re-renders
+  // never re-reads page 1 (which appended duplicate rows after a search).
+  const cursorRef = useRef(null);
+
   const load = useCallback(async (reset) => {
     if (busy.current && !reset) return;
+    const next = reset ? null : cursorRef.current;
+    if (!reset && !next) return;
     const my = reset ? ++gen.current : gen.current;
     busy.current = true;
     setLoading(true);
     try {
-      const page = await api(`${path}?${query}${!reset && cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+      const page = await api(`${path}?${query}${next ? `&cursor=${encodeURIComponent(next)}` : ""}`);
       if (my !== gen.current) return;
       setRows((prev) => (reset ? page.rows : [...prev, ...page.rows]));
       setTotals(page.totals);
+      cursorRef.current = page.nextCursor || null;
       setCursor(page.nextCursor);
       setDone(!page.nextCursor);
     } catch (e) {
@@ -41,9 +49,10 @@ export function usePagedHistory(path, query, setMsg) {
         setLoading(false);
       }
     }
-  }, [path, query, cursor, setMsg]);
+  }, [path, query, setMsg]);
 
   useEffect(() => {
+    cursorRef.current = null;
     setRows([]);
     setCursor(null);
     setDone(false);

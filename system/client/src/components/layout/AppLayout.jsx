@@ -15,6 +15,7 @@ import { usePendingConfirmations } from "../PaymentConfirmShared.jsx";
 // pages and the "Who sees what" guide.
 import { sectionForPath } from "../../lib/menuDefinition.js";
 import { useStaffMenu } from "../../hooks/useStaffMenu.js";
+import { refreshCompanyProfile } from "../../utils/companyProfile.js";
 
 const sidebarLinkClass = ({ isActive }) =>
   `app-sidebar-link${isActive ? " is-active" : ""}`;
@@ -94,6 +95,10 @@ function MenuLink({ item, t, badge }) {
 
 export function AppLayout() {
   const { user, logout } = useAuth();
+  // fix-co: load the company header / logo once per visit so every till prints it at once (offline too).
+  useEffect(() => {
+    if (user) refreshCompanyProfile();
+  }, [user?.id]);
   const {
     branches,
     activeBranchId,

@@ -17,12 +17,14 @@ import { moveStock } from "./stockLedger.js";
 import { stockRowKey } from "./dbErrors.js";
 import { heldQuantity } from "./webOrder.js";
 import { deliveryRevenue, loadOrder, lockOrder, settledStatus } from "./salesOrders.js";
+// fix-pp: delivery cost fallback (variant purchase price).
+import { saleUnitCost } from "./productCosts.js";
 
 export async function deliverOrderLines(tx, { orgId, userId, orderId, wanted, note = null }) {
   await lockOrder(tx, orgId, orderId);
   const order = await tx.salesOrder.findUnique({
     where: { id: orderId },
-    include: { lines: { include: { product: { select: { name: true, nameEn: true, sellBy: true, cost: true } }, variant: { select: { label: true } } } } },
+    include: { lines: { include: { product: { select: { name: true, nameEn: true, sellBy: true, cost: true } }, variant: { select: { label: true, cost: true } } } } },
   });
   if (!["CONFIRMED", "PARTLY_DELIVERED"].includes(order.status)) {
     throw fail(400, "SO_NOT_DELIVERABLE", "يمكن التسليم من طلب مؤكد لم يُسلَّم بالكامل", "Deliver from a confirmed order that is not fully delivered");
@@ -66,7 +68,8 @@ export async function deliverOrderLines(tx, { orgId, userId, orderId, wanted, no
       note: `Sales order ${order.reference}`,
       salesOrderId: order.id,
     });
-    const unitCost = moved.unitCost != null ? d(moved.unitCost) : !p.variantId && p.line.product.cost != null ? d(p.line.product.cost) : 0;
+    // fix-pp: no average at the location: the variant's or the product's purchase price.
+    const unitCost = saleUnitCost(moved, p.line.product, p.variantId ? p.line.variant || {} : null);
     const costAmount = lineAmount(unitCost, p.qty, p.line.product.sellBy);
     const lineRevenue = deliveryRevenue(p.line, p.line.quantityDelivered, p.qty);
     revenue += lineRevenue;

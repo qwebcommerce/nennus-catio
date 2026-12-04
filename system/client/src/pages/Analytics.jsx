@@ -8,6 +8,9 @@ import { useI18n } from "../context/LanguageContext.jsx";
 import { branchDisplayName } from "../utils/displayLabels.js";
 import { statusLabel } from "../utils/statusLabels.js";
 import { qatarYmd } from "../utils/qatarDate.js";
+// fix-pp: product profitability tab (Costs → view).
+import ProfitabilityTab from "../components/ProfitabilityTab.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
 
 const CHANNELS = ["IN_STORE", "VAN", "WEBSITE", "SALES_ORDER"];
 const CH_COLORS = { IN_STORE: "#2563eb", VAN: "#f59e0b", WEBSITE: "#10b981", SALES_ORDER: "#8b5cf6" };
@@ -21,6 +24,8 @@ const hourLabel = (h) => `${String(h).padStart(2, "0")}:00`;
  */
 export default function Analytics() {
   const { t, locale } = useI18n();
+  const { canModule } = useAuth();
+  const seeCosts = canModule("costs", "view");
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") || "grooming";
   const [range, setRange] = useState(() => ({ from: qatarDaysAgo(29), to: qatarYmd() }));
@@ -69,12 +74,14 @@ export default function Analytics() {
           { id: "products", label: t("an.tabProducts") },
           { id: "users", label: t("an.tabUsers") },
           { id: "peak", label: t("an.tabPeak") },
+          ...(seeCosts ? [{ id: "profit", label: t("an.tabProfit") }] : []),
         ]}
       />
       {tab === "grooming" ? <GroomingTab qs={qs} setMsg={setMsg} /> : null}
       {tab === "products" ? <ProductsTab qs={qs} setMsg={setMsg} /> : null}
       {tab === "users" ? <UsersTab range={range} setMsg={setMsg} /> : null}
       {tab === "peak" ? <PeakTab qs={qs} setMsg={setMsg} /> : null}
+      {tab === "profit" ? (seeCosts ? <ProfitabilityTab qs={qs} setMsg={setMsg} /> : <p className="fd-muted">{t("an.pr.noAccess")}</p>) : null}
     </div>
   );
 }

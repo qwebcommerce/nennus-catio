@@ -1,4 +1,5 @@
 import { productDisplayName } from "./productName.js";
+import { companyName, getCompanyProfile } from "./companyProfile.js";
 
 const PAY_AR = {
   CASH: "نقدي",
@@ -34,6 +35,22 @@ export function buildReceiptPlainText(sale, branchName, locale) {
   const loc = locale === "en" ? "en-US" : "ar-SA";
   const cur = locale === "en" ? "QAR" : "ر.ق";
   const lines = [];
+  // fix-co: company block at the top of the text receipt too (no logo in plain text).
+  const co = getCompanyProfile();
+  if (co) {
+    const en = locale === "en";
+    if (co.country) lines.push(co.country);
+    lines.push(companyName(co, locale));
+    const box = [co.poBox ? `${en ? "P.O. Box" : "ص.ب"} ${co.poBox}` : "", co.address || ""].filter(Boolean).join(" · ");
+    if (box) lines.push(box);
+    const tel = [co.tel ? `${en ? "Tel" : "هاتف"}: ${co.tel}` : "", co.fax ? `${en ? "Fax" : "فاكس"}: ${co.fax}` : ""].filter(Boolean).join(" · ");
+    if (tel) lines.push(tel);
+    if (co.email) lines.push(`${en ? "Email" : "البريد"}: ${co.email}`);
+    if (co.contactPerson) lines.push(`${en ? "Contact" : "جهة الاتصال"}: ${co.contactPerson}`);
+    if (co.taxNumber) lines.push(`${en ? "Tax No." : "الرقم الضريبي"}: ${co.taxNumber}`);
+    if (co.website) lines.push(co.website);
+    lines.push("---");
+  }
   lines.push(locale === "en" ? "SALES INVOICE" : "فاتورة بيع");
   lines.push("---");
   const storeLine = branchName || sale.branch?.name || "";

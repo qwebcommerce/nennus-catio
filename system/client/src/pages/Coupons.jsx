@@ -6,6 +6,8 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { formatDateTime } from "../utils/qatarDate.js";
 import { qatarToday } from "../utils/qatarTime.js";
 import { PageTabs } from "../components/BizShared.jsx";
+import { printDocument } from "../utils/printDocument.js";
+import { CompanyHeader } from "../components/docs/CompanyHeader.jsx";
 
 /**
  * fix-re: generated grooming coupons (docs/testing/coupons.md). Routes:
@@ -351,10 +353,11 @@ function PrintSheet({ id }) {
             </select>
           </label>
           <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" name="onlyUnused" checked={onlyUnused} onChange={(e) => setOnlyUnused(e.target.checked)} /> {t("cp.onlyUnused")}</label>
-          <button type="button" className="btn-touch" style={{ background: "var(--accent)", color: "#fff" }} onClick={() => window.print()}>{t("cp.printNow")}</button>
+          <button type="button" className="btn-touch" style={{ background: "var(--accent)", color: "#fff" }} onClick={() => printDocument()}>{t("cp.printNow")}</button>
         </div>
       </div>
       <div className="dashboard-print-area" data-testid="coupon-sheet" style={{ background: "#fff", color: "#111", padding: 8, borderRadius: 12 }}>
+        <CompanyHeader />
         <h2 style={{ margin: "0 0 8px", fontSize: 18 }}>{nameOf(batch)} — {off}</h2>
         {layout === "cards" ? (
           <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 230px), 1fr))" }}>

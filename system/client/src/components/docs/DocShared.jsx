@@ -3,6 +3,8 @@ import { api, editErrorMessage } from "../../api/client.js";
 import { useI18n } from "../../context/LanguageContext.jsx";
 import { formatDate, formatDateTime } from "../../utils/qatarDate.js";
 import { statusLabel } from "../../utils/statusLabels.js";
+import { printDocument } from "../../utils/printDocument.js";
+import { CompanyHeader } from "./CompanyHeader.jsx";
 
 /**
  * fix-rg: pieces shared by the printable documents (purchase order, status sheet / goods received,
@@ -39,38 +41,16 @@ export function qtyText(l, n, t) {
   return String(n ?? 0);
 }
 
-let businessCache = null;
-/** Business header for documents (name, contact, CR, VAT, logo), fetched once. */
-export function useBusiness(initial) {
-  const [biz, setBiz] = useState(initial || null);
-  useEffect(() => {
-    if (initial) return undefined;
-    let alive = true;
-    businessCache = businessCache || api("/api/documents/business").catch(() => null);
-    businessCache.then((b) => alive && setBiz(b));
-    return () => {
-      alive = false;
-    };
-  }, [initial]);
-  return biz;
-}
-
-/** Logo, business details, title, reference and the printed-on time. */
+/**
+ * Company block (fix-co: the company profile — logo, name, address, contact; components/docs/CompanyHeader.jsx),
+ * title, reference and the printed-on time. `business` is the profile copy a document API sent along.
+ */
 export function DocHeader({ title, reference, business, date }) {
   const { t, locale } = useI18n();
-  const biz = useBusiness(business);
   return (
     <header className="rg-doc-head">
       <div className="rg-doc-biz">
-        {biz?.logoUrl ? <img src={biz.logoUrl} alt="" /> : null}
-        <div>
-          <strong className="rg-doc-bizname">{biz?.legalName || biz?.name || ""}</strong>
-          {biz?.legalName && biz?.name && biz.legalName !== biz.name ? <div>{biz.name}</div> : null}
-          {biz?.address ? <div>{biz.address}{biz.city ? `, ${biz.city}` : ""}</div> : null}
-          <div className="rg-doc-small">
-            {[biz?.phone ? `${t("doc.tel")} ${biz.phone}` : "", biz?.email || "", biz?.crNumber ? `${t("doc.cr")} ${biz.crNumber}` : "", biz?.vatNumber ? `${t("doc.vat")} ${biz.vatNumber}` : ""].filter(Boolean).join(" · ")}
-          </div>
-        </div>
+        <CompanyHeader profile={business} />
       </div>
       <div className="rg-doc-title">
         <h2>{title}</h2>
@@ -110,20 +90,20 @@ export function usePrintOnly() {
   return ref;
 }
 
-export function DocFrame({ docKey, onClose, tools = null, error = "", loading = false, children }) {
+export function DocFrame({ docKey, onClose, tools = null, error = "", loading = false, paperClass = "", children }) {
   const { t } = useI18n();
   const ref = usePrintOnly();
   return (
     <section className="rg-doc-wrap" aria-label={docKey}>
       <div className="biz-actions rg-doc-tools">
-        <button type="button" className="btn-touch biz-primary" onClick={() => window.print()} disabled={loading || !!error}>{t("doc.print")}</button>
+        <button type="button" className="btn-touch biz-primary" onClick={() => printDocument()} disabled={loading || !!error}>{t("doc.print")}</button>
         {tools}
         <button type="button" className="btn-touch" onClick={onClose}>{t("doc.close")}</button>
       </div>
       {error ? <div role="alert" className="fd-alert">{error}</div> : null}
       {loading && !error ? <div className="card">{t("doc.loading")}</div> : null}
       {!loading && !error ? (
-        <div ref={ref} className="print-invoice biz-print-doc rg-doc rg-doc-live" data-doc={docKey}>
+        <div ref={ref} className={`print-invoice biz-print-doc rg-doc rg-doc-live${paperClass ? ` rg-doc--thermal ${paperClass}` : ""}`} data-doc={docKey}>
           {children}
         </div>
       ) : null}

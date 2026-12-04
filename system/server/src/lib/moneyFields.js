@@ -45,7 +45,8 @@ export const MONEY_FIELDS = {
   PromoDraftItem: ["currentPrice", "cost", "suggestedPrice", "previousPrice"],
   SaleItem: ["unitPrice", "subtotal", "discountAmount", "unitCost", "costAmount"],
   InventoryLot: ["unitCost"],
-  ProductVariant: ["price"],
+  // fix-pp: ProductVariant.cost (migration 20261210100000_variant_cost).
+  ProductVariant: ["price", "cost"],
   VariantStock: ["unitCost"],
   PurchaseOrderLine: ["unitCost"],
   SupplierBill: ["amount", "amountPaid", "freightCapitalised", "freightExpensed"],

@@ -5,6 +5,8 @@
 import { qatarDayKey, qatarDayStart, qatarRange } from "./qatarTime.js";
 import { groomingAnalytics, newUsersAnalytics, peakHoursAnalytics, productAnalytics } from "./analytics.js";
 import { expenseHistory, historyFilters, transactionHistory } from "./history.js";
+// fix-pp: product profitability (also needs Costs → view; checked in routes/exports.js).
+import { productProfitability } from "./productProfit.js";
 
 export const ANALYTICS_LISTS = {
   "grooming-daily": "finance",
@@ -14,7 +16,12 @@ export const ANALYTICS_LISTS = {
   "peak-hours": "finance",
   history: "finance",
   "expense-history": "finance",
+  "product-profit": "finance",
+  "category-profit": "finance",
 };
+
+/** fix-pp: lists that show costs and margins: Costs → view as well. */
+export const COST_LISTS = new Set(["product-profit", "category-profit"]);
 
 export const ANALYTICS_TITLES = {
   "grooming-daily": { en: "Grooming by day", ar: "التجميل حسب اليوم" },
@@ -24,6 +31,8 @@ export const ANALYTICS_TITLES = {
   "peak-hours": { en: "Orders by hour (Qatar time)", ar: "الطلبات حسب الساعة (بتوقيت قطر)" },
   history: { en: "Transactions history", ar: "سجل المعاملات" },
   "expense-history": { en: "Expenses history", ar: "سجل المصروفات" },
+  "product-profit": { en: "Product profitability", ar: "ربحية المنتجات" },
+  "category-profit": { en: "Profitability by category", ar: "الربحية حسب الفئة" },
 };
 
 export const ANALYTICS_HEAD = {
@@ -54,10 +63,19 @@ export const ANALYTICS_HEAD = {
   time: ["Time", "الوقت"],
   payee: ["Payee", "المستفيد"],
   receipt: ["Receipt no.", "رقم الإيصال"],
+  // fix-pp: profitability columns
+  soldQty: ["Quantity sold", "الكمية المباعة"],
+  returnedQty: ["Quantity returned", "الكمية المرتجعة"],
+  netQty: ["Net quantity", "صافي الكمية"],
+  revenue: ["Revenue (QAR)", "الإيرادات (ر.ق)"],
+  costOfGoods: ["Cost (QAR)", "التكلفة (ر.ق)"],
+  grossProfit: ["Gross profit (QAR)", "إجمالي الربح (ر.ق)"],
+  marginPct: ["Margin %", "هامش الربح %"],
+  productsCount: ["Products", "المنتجات"],
 };
 
-export const ANALYTICS_NUMERIC = ["bookings", "done", "pending", "cancelled", "noShow", "doneValue", "paidIn", "orders", "storeOrders", "storeAmount", "vanOrders", "vanAmount", "webOrders", "webAmount", "soOrders", "soAmount", "pendingWeb", "pendingSo", "rank", "registered", "verified"];
-export const ANALYTICS_MONEY = ["doneValue", "paidIn", "storeAmount", "vanAmount", "webAmount", "soAmount"];
+export const ANALYTICS_NUMERIC = ["soldQty", "returnedQty", "netQty", "revenue", "costOfGoods", "grossProfit", "marginPct", "productsCount", "bookings", "done", "pending", "cancelled", "noShow", "doneValue", "paidIn", "orders", "storeOrders", "storeAmount", "vanOrders", "vanAmount", "webOrders", "webAmount", "soOrders", "soAmount", "pendingWeb", "pendingSo", "rank", "registered", "verified"];
+export const ANALYTICS_MONEY = ["revenue", "costOfGoods", "grossProfit", "doneValue", "paidIn", "storeAmount", "vanAmount", "webAmount", "soAmount"];
 
 function badDates() {
   const err = new Error("Invalid dates");
@@ -113,6 +131,28 @@ export async function buildAnalyticsList(list, req, { lang, qatarStamp, pick }) 
       subtitle,
       columns: ["rank", "product", "unit", "quantity", "amount"],
       rows: data.topProducts.map((r) => ({ rank: r.rank, product: pick(lang, r.name, r.nameEn), unit: r.unit, quantity: r.quantity, amount: r.amount })),
+    };
+  }
+  if (list === "product-profit" || list === "category-profit") {
+    const data = await productProfitability(orgId, dates, { branchId });
+    const t = data.totals;
+    if (list === "category-profit") {
+      return {
+        subtitle,
+        columns: ["category", "productsCount", "revenue", "costOfGoods", "grossProfit", "marginPct"],
+        rows: [
+          ...data.categories.map((c) => ({ category: pick(lang, c.category, c.categoryEn) || (lang === "ar" ? "بدون فئة" : "No category"), productsCount: c.products, revenue: c.revenue, costOfGoods: c.cost, grossProfit: c.grossProfit, marginPct: c.marginPct ?? "" })),
+          { category: totalLabel, productsCount: t.products, revenue: t.revenue, costOfGoods: t.cost, grossProfit: t.grossProfit, marginPct: t.marginPct ?? "" },
+        ],
+      };
+    }
+    return {
+      subtitle,
+      columns: ["product", "sku", "category", "unit", "soldQty", "returnedQty", "netQty", "revenue", "costOfGoods", "grossProfit", "marginPct"],
+      rows: [
+        ...data.products.map((r) => ({ product: pick(lang, r.name, r.nameEn), sku: r.sku, category: pick(lang, r.category, r.categoryEn), unit: r.unit, soldQty: r.soldQty, returnedQty: r.returnedQty, netQty: r.netQty, revenue: r.revenue, costOfGoods: r.cost, grossProfit: r.grossProfit, marginPct: r.marginPct ?? "" })),
+        { product: totalLabel, sku: "", category: "", unit: "", soldQty: "", returnedQty: "", netQty: "", revenue: t.revenue, costOfGoods: t.cost, grossProfit: t.grossProfit, marginPct: t.marginPct ?? "" },
+      ],
     };
   }
   if (list === "new-users") {

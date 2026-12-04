@@ -39,9 +39,12 @@ import {
   requestView,
   updateJob,
 } from "../lib/dispatch.js";
+import { hideCostsUnlessAllowed } from "../lib/productCosts.js";
 
 const router = Router();
 router.use(authMiddleware);
+// fix-pp: no purchase prices / unit costs / margins for staff without Costs → view.
+router.use(hideCostsUnlessAllowed);
 router.use(requireModule("driver", "view"));
 
 const PERSON = { select: { id: true, name: true, nameEn: true } };

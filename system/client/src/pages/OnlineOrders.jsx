@@ -5,6 +5,7 @@ import { statusLabel } from "../utils/statusLabels.js";
 import { formatDateTime } from "../utils/qatarDate.js";
 import { money2, riyals, toDirhams } from "../utils/money.js";
 import { productDisplayName } from "../utils/productName.js";
+import { SimpleReceipt } from "../components/docs/SimpleReceipt.jsx";
 
 const NEXT = {
   CONFIRMED: ["PREPARING", "CANCELLED"],
@@ -20,6 +21,8 @@ export default function OnlineOrders() {
   const [day, setDay] = useState("");
   const [search, setSearch] = useState("");
   const [reviewOnly, setReviewOnly] = useState(false);
+  // fix-co: printable order receipt (company header + logo)
+  const [printOrder, setPrintOrder] = useState(null);
   const load = () => {
     const q = new URLSearchParams();
     if (day) q.set("day", day);
@@ -52,6 +55,28 @@ export default function OnlineOrders() {
           <input type="checkbox" checked={reviewOnly} onChange={(e) => setReviewOnly(e.target.checked)} /> {t("shop.reviewOnly")}
         </label>
       </div>
+      {printOrder ? (
+        <SimpleReceipt
+          docKey="online-order-receipt"
+          title={t("co.orderReceipt")}
+          reference={printOrder.reference || printOrder.id}
+          date={printOrder.createdAt}
+          facts={[
+            [t("co.date"), printOrder.createdAt ? formatDateTime(printOrder.createdAt, locale) : "—"],
+            [t("co.customer"), `${printOrder.customer?.name || "—"}${printOrder.customer?.phone ? ` · ${printOrder.customer.phone}` : ""}`],
+            [t("co.status"), `${statusLabel("order", printOrder.webStatus, locale)} · ${statusLabel("fulfillment", printOrder.fulfillment, locale)}`],
+            printOrder.deliveryDate ? [t("shop.deliveryDay"), `${String(printOrder.deliveryDate).slice(0, 10)}${printOrder.deliveryAddress ? ` · ${printOrder.deliveryAddress}` : ""}`] : null,
+            [t("co.paid"), `${Number(printOrder.amountPaid || 0).toFixed(2)} ${t("common.currency")}`],
+          ]}
+          lines={(printOrder.items || []).map((it) => ({
+            name: `${productDisplayName(it.product, locale)}${it.variant ? ` · ${locale === "en" ? it.variant.labelEn || it.variant.label : it.variant.label}` : ""}`,
+            qty: it.product?.sellBy === "WEIGHT" ? `${(Number(it.quantity) / 1000).toFixed(3)} kg` : it.quantity,
+            amount: it.subtotal,
+          }))}
+          total={printOrder.total}
+          onClose={() => setPrintOrder(null)}
+        />
+      ) : null}
       {rows.map((row) => (
         <article key={row.id} className="card">
           <strong>{row.reference || row.id} · {row.customer?.name || "—"} · {statusLabel("order", row.webStatus, locale)} · {statusLabel("fulfillment", row.fulfillment, locale)}</strong>
@@ -95,6 +120,7 @@ export default function OnlineOrders() {
             }}>{t("shop.refund")}</button>
           ) : null}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" data-testid="order-print" onClick={() => setPrintOrder(row)}>{t("co.printReceipt")}</button>
             {row.fulfillment === "DELIVERY" && !["PENDING_PAYMENT", "CANCELLED"].includes(row.webStatus) ? (
               <button type="button" onClick={() => api(`/api/online-orders/${row.id}/dispatch`, { method: "POST", body: {} }).then(load).catch((e) => setMsg(e.message))}>FleetWiz</button>
             ) : null}

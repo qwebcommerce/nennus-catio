@@ -4589,3 +4589,53 @@ html:not([data-theme="light"]) .accounts-kind--collect {
   .rg-doc .biz-badge { border: 1px solid #555; }
   .rg-doc-tools { display: none !important; }
 }
+/* ---- fix-co: company block + small logo on every receipt / document (components/docs/CompanyHeader.jsx) ---- */
+.co-head { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: start; line-height: 1.3; font-size: 11px; color: inherit; padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid #bbb; }
+.co-logo { width: 54px; height: 54px; object-fit: contain; flex: 0 0 auto; }
+.co-text { min-width: 0; overflow-wrap: anywhere; }
+.co-country { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #444; }
+.co-name { font-size: 15px; font-weight: 800; }
+.co-sep { color: #888; }
+.rg-doc-biz .co-head { border-bottom: 0; padding-bottom: 0; margin-bottom: 0; }
+.rg-doc-biz .co-logo { width: 52px; height: 52px; }
+.co-print-only { display: none; }
+/* Thermal receipts (80 / 58 mm): stacked and centred, smaller logo and text. */
+.print-paper--thermal80 .co-head,
+.print-paper--thermal58 .co-head { flex-direction: column; align-items: center; text-align: center; gap: 3px; font-size: 9px; border-bottom: 1px dashed #333; }
+.print-paper--thermal80 .co-logo { width: 14mm; height: 14mm; }
+.print-paper--thermal58 .co-logo { width: 11mm; height: 11mm; }
+.print-paper--thermal80 .co-name { font-size: 12px; }
+.print-paper--thermal58 .co-name { font-size: 10.5px; }
+.print-paper--thermal80 .co-country,
+.print-paper--thermal58 .co-country { font-size: 8px; }
+@media (max-width: 420px) {
+  .co-logo { width: 44px; height: 44px; }
+  .co-name { font-size: 14px; }
+}
+@media print {
+  .co-head { color: #111 !important; }
+  .co-print-only { display: flex !important; }
+  .co-head img { visibility: visible; }
+}
+.co-settings .co-sub { margin: 16px 0 4px; font-size: 15px; }
+.co-settings .co-hint { font-size: 12px; color: var(--muted); }
+.co-settings .co-save { margin-top: 12px; }
+.co-logo-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.co-logo-preview { width: 72px; height: 72px; object-fit: contain; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 4px; }
+.co-logo-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+.co-file { position: relative; overflow: hidden; cursor: pointer; }
+.co-file input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.co-previews { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.co-previews figure { margin: 0; min-width: 0; flex: 1 1 260px; }
+.co-previews figcaption { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.co-preview { background: #fff; color: #111; border: 1px solid var(--border); border-radius: 8px; padding: 8px; box-sizing: border-box; }
+.co-preview--thermal { width: 72mm; max-width: 100%; }
+.co-preview .co-head { margin-bottom: 0; }
+/* fix-co: documents printed on thermal paper (SimpleReceipt with the Retail size set to 80 / 58 mm). */
+.rg-doc--thermal { max-width: 80mm; padding: 6px; }
+.rg-doc--thermal .rg-doc-head { flex-direction: column; align-items: stretch; }
+.rg-doc--thermal .rg-doc-title { text-align: center; }
+@media print {
+  .rg-doc.rg-doc--thermal { page: auto; max-width: 72mm !important; width: 72mm !important; margin: 0 !important; font-size: 9pt !important; }
+  .rg-doc.rg-doc--thermal.print-paper--thermal58 { max-width: 48mm !important; width: 48mm !important; font-size: 8pt !important; }
+}

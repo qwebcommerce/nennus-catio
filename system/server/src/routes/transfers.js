@@ -4,6 +4,7 @@ import { authMiddleware, requireModule } from "../middleware/auth.js";
 import { qatarRange } from "../lib/qatarTime.js";
 import { staffAndVehicles } from "../lib/staffPick.js";
 import { unitsFor, cartonSize } from "../lib/stockUnits.js";
+import { hideCostsUnlessAllowed } from "../lib/productCosts.js";
 
 /**
  * Transfer history (records made by POST /api/inventory/transfer), barcode lookup for the
@@ -12,6 +13,8 @@ import { unitsFor, cartonSize } from "../lib/stockUnits.js";
  */
 const router = Router();
 router.use(authMiddleware);
+// fix-pp: no purchase prices / unit costs / margins for staff without Costs → view.
+router.use(hideCostsUnlessAllowed);
 router.use(requireModule("warehouses", "view"));
 
 const INVALID_DATES = { error: "تاريخ غير صالح", errorAr: "تاريخ غير صالح", errorEn: "Invalid dates" };

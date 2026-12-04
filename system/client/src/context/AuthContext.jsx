@@ -5,6 +5,7 @@ import {
   setCachedSessionUser,
 } from "../lib/sessionUserCache.js";
 import { resolveClientPermissions } from "../lib/permissions.js";
+import { clearCompanyProfile } from "../utils/companyProfile.js";
 
 const AuthContext = createContext(null);
 
@@ -74,6 +75,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    clearCompanyProfile(); // fix-co: next sign-in loads its own company header
     api("/api/auth/logout", { method: "POST" }).catch(() => {});
     setCachedSessionUser(null);
     setUser(null);

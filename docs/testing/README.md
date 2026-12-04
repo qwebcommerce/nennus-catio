@@ -192,5 +192,7 @@ Each feature has its own write-up in this folder:
 | Printable PO / SO documents, payment and delivery status | `printable-documents.md` |
 | Accounting core: chart, general ledger, automatic and manual journals, periods, opening balances | `accounting-core.md` |
 | Accounting reports: statements, customer / supplier aging, stock valuation, bank and cash reconciliation, fixed assets, exports, audit log | `accounting-reports.md` |
+| Product pricing: purchase / selling / wholesale price, margins, Costs permission, product profitability | `product-pricing.md` |
+| Company details and logo on every receipt, document and PDF (company profile in Settings) | `company-profile-receipts.md` |
 
 To explain access to the client, open **Setup & admin → Who sees what** in the staff app and print it.

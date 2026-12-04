@@ -8,9 +8,16 @@ function pickUnitPrice(product) {
   return Math.round(Number(product.price) * 100) / 100;
 }
 
-function pickCost(product) {
-  if (product.cost == null || product.cost === "") return null;
-  const c = Number(product.cost);
+/**
+ * fix-pp: the cost a sale of this line will record: the location's average cost, else the variant's
+ * (variant lines) or the product's purchase price. Only present for staff allowed to see costs
+ * (the server leaves cost fields out for the others), so the below-cost hint never shows for them.
+ */
+function pickCost(product, variant = null) {
+  const stock = variant ? variant.stocks?.[0] : product.inventories?.[0];
+  const raw = stock?.unitCost != null && stock.unitCost !== "" ? stock.unitCost : variant ? variant.cost : product.cost;
+  if (raw == null || raw === "") return null;
+  const c = Number(raw);
   return Number.isNaN(c) ? null : c;
 }
 
@@ -55,12 +62,14 @@ export const useCartStore = create((set, get) => ({
         items: state.items.map((i) => {
           const p = map.get(i.productId);
           if (!p) return i;
+          const v = i.variantId ? (p.variants || []).find((x) => x.id === i.variantId) : null;
+          if (i.variantId && !v) return i;
           return {
             ...i,
-            unitPrice: pickUnitPrice(p),
-            cost: pickCost(p),
-            name: p.name,
-            nameEn: p.nameEn || null,
+            unitPrice: v ? Number(v.price) : pickUnitPrice(p),
+            cost: pickCost(p, v),
+            name: v ? `${p.name} · ${v.label}` : p.name,
+            nameEn: v ? `${p.nameEn || p.name} · ${v.labelEn || v.label}` : p.nameEn || null,
           };
         }),
       };
@@ -79,7 +88,7 @@ export const useCartStore = create((set, get) => ({
       : product.inventories?.[0]?.quantity ?? 0;
     const lineKey = cartLineKey(product.id, variant?.id);
     const unitPrice = variant ? Number(variant.price) : pickUnitPrice(product);
-    const cost = pickCost(product);
+    const cost = pickCost(product, variant);
     set((state) => {
       const existing = state.items.find((i) => i.lineKey === lineKey);
       const nextQty = (existing?.quantity ?? 0) + qty;

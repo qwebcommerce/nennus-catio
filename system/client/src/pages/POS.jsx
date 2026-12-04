@@ -25,6 +25,7 @@ import { useOrgCurrency } from "../lib/orgCurrency.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { lineDirhams, riyals, toDirhams } from "../utils/money.js";
 import { TillDeliveryFields, emptyTillDelivery, tillDeliveryBody } from "../components/TillDeliveryFields.jsx";
+import { printDocument } from "../utils/printDocument.js";
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -769,7 +770,7 @@ export default function POS() {
       api("/api/customers")
         .then(setCustomers)
         .catch(() => {});
-      setTimeout(() => window.print(), 200);
+      printDocument({ delayMs: 200 });
     } catch (e) {
       setMsg(e.message || t("pos.saleFailed"));
     } finally {

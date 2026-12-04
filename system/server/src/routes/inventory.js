@@ -9,9 +9,12 @@ import { fmt } from "../lib/money.js";
 import { toApi } from "../lib/moneyFields.js";
 import { listLowStock } from "../lib/lowStock.js";
 import { BUSY_RETRY, isDeadlockError } from "../lib/dbErrors.js";
+import { hideCostsUnlessAllowed } from "../lib/productCosts.js";
 
 const router = Router();
 router.use(authMiddleware);
+// fix-pp: no purchase prices / unit costs / margins for staff without Costs → view.
+router.use(hideCostsUnlessAllowed);
 router.use(requireModule("warehouses", "view"));
 
 router.get("/low-stock", async (req, res) => {

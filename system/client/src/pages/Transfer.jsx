@@ -6,6 +6,7 @@ import { useI18n } from "../context/LanguageContext.jsx";
 import { branchDisplayName } from "../utils/displayLabels.js";
 import { formatDateTime, qatarYmd } from "../utils/qatarDate.js";
 import StockLineEditor, { baseQuantity, productName, unitLabel, variantName } from "../components/StockLineEditor.jsx";
+import { SimpleReceipt } from "../components/docs/SimpleReceipt.jsx";
 
 export function personName(p, locale) {
   if (!p) return "—";
@@ -371,6 +372,8 @@ export function TransferDetail() {
   const { t, locale } = useI18n();
   const [row, setRow] = useState(null);
   const [error, setError] = useState("");
+  // fix-co: printable transfer note (company header + logo)
+  const [printing, setPrinting] = useState(false);
   useEffect(() => {
     api(`/api/transfers/${encodeURIComponent(id)}`).then(setRow).catch((e) => setError(e.message));
   }, [id]);
@@ -383,6 +386,29 @@ export function TransferDetail() {
       <Link to="/transfer/history" className="vr-back">{t("transfer.backToHistory")}</Link>
       {row ? (
         <>
+          <button type="button" className="btn-touch vr-btn" data-testid="transfer-print" onClick={() => setPrinting(true)}>{t("co.print")}</button>
+          {printing ? (
+            <SimpleReceipt
+              docKey="transfer-note"
+              title={t("co.transferNote")}
+              reference={row.reference}
+              date={row.createdAt}
+              paper="other"
+              facts={[
+                [t("co.from"), branchDisplayName(row.fromBranch, locale)],
+                [t("co.to"), branchDisplayName(row.toBranch, locale)],
+                [t("transfer.vehicle"), row.vehicleName ? `${row.vehicleName} · ${row.vehiclePlate}` : "—"],
+                [t("transfer.transferredBy"), personName(row.transferredBy, locale)],
+                [t("transfer.authorisedBy"), personName(row.authorisedBy, locale)],
+              ]}
+              lines={row.lines.map((line) => ({
+                name: `${productName(line.product, locale)}${line.variant ? ` · ${variantName(line.variant, locale)}` : ""}`,
+                qty: `${line.enteredQty} ${unitLabel(line.unit, { variant: line.variant, t })}${line.unit === "CARTON" ? ` × ${line.piecesPerCarton}` : ""} = ${baseUnitText(line, t)}`,
+              }))}
+              note={row.note || ""}
+              onClose={() => setPrinting(false)}
+            />
+          ) : null}
           <section className="card vr-card" data-testid="transfer-detail">
             <div className="vr-item__head"><strong>{row.reference}</strong><span>{formatDateTime(row.createdAt, locale)}</span></div>
             <div className="vr-route">{branchDisplayName(row.fromBranch, locale)} <span aria-hidden="true">{arrow}</span> {branchDisplayName(row.toBranch, locale)}</div>

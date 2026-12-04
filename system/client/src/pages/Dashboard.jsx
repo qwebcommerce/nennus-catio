@@ -28,6 +28,8 @@ import { LowStockList } from "../components/LowStockList.jsx";
 import { DispatchDashboardCards } from "../components/DispatchDashboardCards.jsx";
 import { PaymentConfirmDashboardCard } from "../components/PaymentConfirmShared.jsx";
 import { ForwardArrow } from "../components/ForwardArrow.jsx";
+import { printDocument } from "../utils/printDocument.js";
+import { CompanyHeader } from "../components/docs/CompanyHeader.jsx";
 
 const tooltipStyle = {
   background: "var(--surface)",
@@ -114,7 +116,7 @@ export default function Dashboard() {
 
   const printReports = () => {
     requestAnimationFrame(() => {
-      setTimeout(() => window.print(), 150);
+      printDocument({ delayMs: 150 });
     });
   };
 
@@ -151,6 +153,8 @@ export default function Dashboard() {
   return (
     <div className="dash-page">
       <div className={`dashboard-print-area ${printPaperClass(sizes.reports)}`}>
+        {/* fix-co: company block on the printed report (print only) */}
+        <CompanyHeader className="co-print-only" />
         <header className="dash-top">
           <div className="dash-top-title">
             <h1>{t("dashboard.title")}</h1>

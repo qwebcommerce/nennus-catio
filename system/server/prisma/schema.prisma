@@ -183,6 +183,8 @@ model Organization {
   driverChangeRequests    DriverChangeRequest[]
   /// fix-re: generated grooming coupon batches (docs/testing/coupons.md)
   couponBatches CouponBatch[]
+  /// fix-co: company block + logo printed on every receipt (docs/testing/company-profile-receipts.md)
+  companyProfile CompanyProfile?
 }
 
 /// GCC VAT / tax pack per organization (default rate + receipt currency)
@@ -2223,6 +2225,8 @@ model ProductVariant {
   label               String
   labelEn             String?
   price               Int
+  /// fix-pp: purchase price (cost) per piece / per kg, whole dirhams. Optional; falls back to the product's cost.
+  cost                Int?
   isActive            Boolean   @default(true)
   packWeight          Decimal?
   /// Optional: pieces (bags) in one carton, 2 or more. Falls back to the product's value.
@@ -3081,6 +3085,8 @@ model BusinessFile {
   salesOrderPaymentProofs SalesOrderPayment[]     @relation("SalesOrderPaymentProof")
   prepaymentProofs        SupplierPrepayment[]    @relation("PrepaymentProof")
   b2bReceiptProofs        B2bReceipt[]            @relation("B2bReceiptProof")
+  /// fix-co: the company logo (purpose COMPANY_LOGO).
+  companyLogoOf           CompanyProfile[]        @relation("CompanyLogo")
   /// fix-gl: supporting document of a journal.
   journalEntryId          String?
   journalEntry            JournalEntry?           @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
@@ -3625,4 +3631,35 @@ model CouponRedemption {
   @@index([batchId, status])
   @@index([codeId])
   @@index([organizationId, createdAt])
+}
+
+// ---- fix-co: company profile printed on every receipt / document (docs/testing/company-profile-receipts.md)
+/// One per organisation: the company block (name, address, contact) and small logo at the top of
+/// every receipt and printable document. Editable in Settings (Settings → edit), audited, NFR-13.
+model CompanyProfile {
+  id             String        @id @default(cuid())
+  organizationId String        @unique
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// NFR-13: optimistic-lock version, bumped on every write
+  version        Int           @default(1)
+  nameEn         String
+  /// Arabic name; empty → the English name is printed.
+  nameAr         String?
+  /// Heading line, e.g. "UNITED ARAB EMIRATES".
+  country        String?
+  /// P.O. Box number (the label is printed in the document language).
+  poBox          String?
+  /// City / address line, e.g. "Sharjah - U.A.E".
+  address        String?
+  tel            String?
+  fax            String?
+  email          String?
+  contactPerson  String?
+  taxNumber      String?
+  website        String?
+  /// Uploaded logo (normalised PNG, BusinessFile purpose COMPANY_LOGO). Null → the system brand logo.
+  logoFileId     String?
+  logoFile       BusinessFile? @relation("CompanyLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 }

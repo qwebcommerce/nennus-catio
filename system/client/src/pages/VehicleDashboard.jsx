@@ -7,6 +7,7 @@ import { branchDisplayName } from "../utils/displayLabels.js";
 import { formatDate, formatDateTime, qatarYmd } from "../utils/qatarDate.js";
 import StockLineEditor, { baseQuantity, productName, readProofFile, unitLabel, variantName } from "../components/StockLineEditor.jsx";
 import { personName } from "./Transfer.jsx";
+import { SimpleReceipt } from "../components/docs/SimpleReceipt.jsx";
 
 function qtyText(qty, sellBy, t) {
   if (sellBy === "WEIGHT") return `${(Number(qty) / 1000).toFixed(3).replace(/\.?0+$/, "") || 0} ${t("stockUnit.kg")}`;
@@ -224,6 +225,8 @@ export function ReturnCard({ row, options, onChanged, setError, driverMode = fal
   const [locationId, setLocationId] = useState("");
   const [broughtBy, setBroughtBy] = useState(row.collectedBy?.id || "");
   const [busy, setBusy] = useState(false);
+  // fix-co: printable van return note (company header + logo)
+  const [printing, setPrinting] = useState(false);
   const canReceive = canModule("returns", "edit");
   // fix-rd: paying the customer back is returns → refund (sales, accountant), never the driver.
   const canPay = canModule("returns", "refund");
@@ -287,7 +290,29 @@ export function ReturnCard({ row, options, onChanged, setError, driverMode = fal
           <div><dt>{t("vr.proof")}</dt><dd><a href={row.proofUrl} target="_blank" rel="noreferrer" data-testid="proof-link">{row.proofName || t("vr.proof")}</a></dd></div>
         ) : null}
       </dl>
+      {printing && detail ? (
+        <SimpleReceipt
+          docKey="van-return-note"
+          title={t("co.vanReturnNote")}
+          reference={row.reference}
+          date={row.collectedAt}
+          facts={[
+            [t("vr.customer"), row.customerName || row.customerPhone || "—"],
+            [t("vr.collectedBy"), personName(row.collectedBy, locale)],
+            [t("co.status"), t(`vr.status.${row.status}`)],
+            row.status === "RECEIVED" ? [t("vr.receivedAt"), `${branchDisplayName(row.receivedBranch, locale)} · ${formatDateTime(row.receivedAt, locale)}`] : null,
+            Number(row.amountOwed) > 0 ? [t("vr.amountOwed"), `${money(row.amountOwed, t)}${row.paymentStatus === "PAID" ? ` · ${t("vr.paid")}` : ` · ${t("vr.unpaid")}`}`] : null,
+          ]}
+          lines={(detail.lines || []).map((line) => ({
+            name: `${productName(line.product, locale)}${line.variant ? ` · ${variantName(line.variant, locale)}` : ""} (${line.condition === "GOOD" ? t("vr.good") : t("vr.damaged")})`,
+            qty: qtyText(line.baseQty, line.product?.sellBy, t),
+          }))}
+          note={detail.note || ""}
+          onClose={() => setPrinting(false)}
+        />
+      ) : null}
       <div className="vr-actions">
+        <button type="button" className="btn-touch vr-btn vr-btn--ghost" data-testid="return-print" onClick={async () => { if (!detail) await loadDetail(); setPrinting(true); }}>{t("co.print")}</button>
         {row.status === "IN_VAN" && canReceive ? (
           <button type="button" className="btn-touch vr-btn" onClick={() => setMode(mode === "receive" ? "" : "receive")} data-testid="receive-btn">{t(driverMode ? "drv.moveToWarehouse" : "vr.receive")}</button>
         ) : null}

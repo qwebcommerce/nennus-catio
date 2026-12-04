@@ -6,9 +6,12 @@ import { writeAudit } from "../lib/auditLog.js";
 import { assertVersion, isStaleEditError, requireVersion, versionedUpdate } from "../lib/recordVersion.js";
 import { authMiddleware, hasModule, requireModule } from "../middleware/auth.js";
 import { RELOCATION_DOCUMENTS_BUCKET, removeObjects } from "../lib/storage.js";
+import { hideCostsUnlessAllowed } from "../lib/productCosts.js";
 
 const router = Router();
 router.use(authMiddleware);
+// fix-pp: no purchase prices / unit costs / margins for staff without Costs → view.
+router.use(hideCostsUnlessAllowed);
 router.use(requireModule("customers", "view"));
 
 /** Staff-facing customer fields — never password or token hashes (NFR-11). */

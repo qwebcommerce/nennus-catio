@@ -1,0 +1,147 @@
+/* fix-pp: product prices, margins and average costs (ProductPricing.jsx, Products.jsx). */
+.pp-prices {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pp-prices legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.pp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.pp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.pp-field small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.pp-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface2);
+  color: var(--muted);
+  font-size: 13px;
+}
+.pp-calc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pp-calc__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface2);
+  border-inline-start: 4px solid var(--success);
+}
+.pp-calc__row.is-warn {
+  border-inline-start-color: var(--warning);
+}
+.pp-calc__row.is-bad {
+  border-inline-start-color: var(--danger);
+}
+.pp-calc__label {
+  font-weight: 700;
+  min-width: 90px;
+}
+.pp-calc__fig {
+  display: inline-flex;
+  gap: 4px;
+  align-items: baseline;
+}
+.pp-calc__fig small {
+  color: var(--muted);
+}
+.pp-calc__alert {
+  flex-basis: 100%;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--danger);
+}
+.pp-calc__row.is-warn .pp-calc__alert {
+  color: var(--warning);
+}
+.pp-calc__help {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.pp-avg {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  font-size: 13px;
+}
+.pp-avg ul {
+  margin: 6px 0;
+  padding-inline-start: 18px;
+}
+.pp-avg li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.pp-avg__qty,
+.pp-avg__none {
+  color: var(--muted);
+}
+.pp-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--surface2);
+}
+.pp-badge--ok {
+  color: var(--success);
+}
+.pp-badge--warn {
+  color: var(--warning);
+}
+.pp-badge--bad {
+  color: #fff;
+  background: var(--danger);
+}
+.pp-badge--none {
+  color: var(--warning);
+  border: 1px solid var(--warning);
+}
+.pp-variant-cost {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  font-size: 12px;
+}
+.pp-list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.pp-list-tools select {
+  min-height: 40px;
+}

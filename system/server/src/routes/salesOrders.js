@@ -29,9 +29,12 @@ import {
   settledStatus,
   soView,
 } from "../lib/salesOrders.js";
+import { hideCostsUnlessAllowed } from "../lib/productCosts.js";
 
 const router = Router();
 router.use(authMiddleware);
+// fix-pp: no purchase prices / unit costs / margins for staff without Costs → view.
+router.use(hideCostsUnlessAllowed);
 router.use(requireModule("salesOrders", "view"));
 
 const TX = { maxWait: 10000, timeout: 30000 };

@@ -166,11 +166,60 @@ function drawCell(doc, text, x, y, width, size, align, tableRtl = false) {
   });
 }
 
+const COMPANY_LABELS = {
+  en: { poBox: "P.O. Box", tel: "Tel", fax: "Fax", email: "Email", contact: "Contact", tax: "Tax No.", web: "Web" },
+  ar: { poBox: "ص.ب", tel: "هاتف", fax: "فاكس", email: "البريد", contact: "جهة الاتصال", tax: "الرقم الضريبي", web: "الموقع" },
+};
+
 /**
- * @param {{title: string, headers: string[], rows: (string|number)[][], rtl?: boolean, numeric?: boolean[]}} opts
+ * fix-co: the company block (small logo, name, country, P.O. Box / address, tel / fax, email,
+ * contact, tax no., website) at the top of a server-rendered PDF — the one place every PDF takes it
+ * from. `company` comes from lib/companyProfile.js pdfCompany(). Returns the y below the block.
+ */
+export function drawCompanyHeader(doc, company, { x, y, width, rtl = false }) {
+  if (!company) return y;
+  const L = COMPANY_LABELS[rtl ? "ar" : "en"];
+  const name = (rtl && company.nameAr) || company.nameEn || company.nameAr || "";
+  const join = (parts) => parts.filter(Boolean).join("  ·  ");
+  const lines = [
+    company.country,
+    join([company.poBox ? `${L.poBox} ${company.poBox}` : "", company.address]),
+    join([company.tel ? `${L.tel}: ${company.tel}` : "", company.fax ? `${L.fax}: ${company.fax}` : ""]),
+    join([company.email ? `${L.email}: ${company.email}` : "", company.website ? `${L.web}: ${company.website}` : ""]),
+    join([company.contactPerson ? `${L.contact}: ${company.contactPerson}` : "", company.taxNumber ? `${L.tax}: ${company.taxNumber}` : ""]),
+  ].filter(Boolean);
+  const logoSize = 40;
+  let textX = x;
+  let textW = width;
+  if (company.logo) {
+    try {
+      const lx = rtl ? x + width - logoSize : x;
+      doc.image(company.logo, lx, y, { fit: [logoSize, logoSize], align: "center", valign: "center" });
+      textW = width - logoSize - 10;
+      textX = rtl ? x : x + logoSize + 10;
+    } catch {
+      /* a logo pdfkit cannot read is skipped, never a broken document */
+    }
+  }
+  const align = rtl ? "right" : "left";
+  let ty = y;
+  drawCell(doc, name, textX, ty, textW, 11, align);
+  ty += 14;
+  for (const text of lines) {
+    drawCell(doc, text, textX, ty, textW, 7.5, align);
+    ty += 10.5;
+  }
+  const bottom = Math.max(ty, company.logo ? y + logoSize : ty) + 4;
+  doc.moveTo(x, bottom).lineTo(x + width, bottom).lineWidth(0.8).strokeColor("#333").stroke();
+  doc.strokeColor("#000").fillColor("#000");
+  return bottom + 8;
+}
+
+/**
+ * @param {{title: string, headers: string[], rows: (string|number)[][], rtl?: boolean, numeric?: boolean[], company?: object}} opts
  * @returns {Promise<Buffer>}
  */
-export function tablePdf({ title, subtitle, headers, rows, rtl = false, numeric = [] }) {
+export function tablePdf({ title, subtitle, headers, rows, rtl = false, numeric = [], company = null }) {
   return new Promise((resolve, reject) => {
     const cols = headers.length || 1;
     const layout = cols > 6 ? "landscape" : "portrait";
@@ -205,7 +254,11 @@ export function tablePdf({ title, subtitle, headers, rows, rtl = false, numeric 
     }
 
     let y = top;
+    let firstPage = true;
     const drawHeader = () => {
+      // fix-co: the company block on the first page.
+      if (firstPage && company) y = drawCompanyHeader(doc, company, { x: left, y, width: usable, rtl });
+      firstPage = false;
       drawCell(doc, title, left, y, usable, 13, rtl ? "right" : "left");
       y += 20;
       if (subtitle) {

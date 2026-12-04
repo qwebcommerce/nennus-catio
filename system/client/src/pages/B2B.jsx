@@ -10,6 +10,7 @@ import { FileLink, PageTabs, ProofUpload, money, proofNeeded } from "../componen
 import PosSubNav from "../components/PosSubNav.jsx";
 import { ConfirmBadge } from "../components/PaymentConfirmShared.jsx";
 import { DocHeader } from "../components/docs/DocShared.jsx";
+import { printDocument } from "../utils/printDocument.js";
 
 /**
  * B2B / Wholesale (POS area): delivery note → invoice → cash receipt, on the sales-orders engine
@@ -270,7 +271,8 @@ function NoteEditor({ meta, onCancel, onSaved }) {
   const listPrice = (line) => {
     const p = productOf(line.productId);
     const v = p?.variants?.find((x) => x.id === line.variantId);
-    return v ? Number(v.price) : p ? Number(p.price) : 0;
+    // fix-pp: B2B lists a product at its wholesale price when it has one (server does the same).
+    return v ? Number(v.price) : p ? Number(p.wholesalePrice != null && p.wholesalePrice !== "" ? p.wholesalePrice : p.price) : 0;
   };
   const qtyOf = (line) => {
     const p = productOf(line.productId);
@@ -507,7 +509,7 @@ function NoteDetail({ id, onBack, onOpenInvoice }) {
         {printView ? (
           <>
             <label className="biz-check"><input type="checkbox" checked={withPrices} onChange={(e) => setWithPrices(e.target.checked)} /><span>{t("b2b.showPrices")}</span></label>
-            <button type="button" className="btn-touch" onClick={() => window.print()}>{t("so.print")}</button>
+            <button type="button" className="btn-touch" onClick={() => printDocument()}>{t("so.print")}</button>
           </>
         ) : null}
       </div>
@@ -684,7 +686,7 @@ function InvoiceDetail({ id, meta, onBack, onOpenNote, onOpenReceipt }) {
       <div className="biz-actions">
         <button type="button" className="btn-touch" onClick={onBack}>← {t("so.back")}</button>
         <button type="button" className="btn-touch" onClick={() => setPrintView((v) => !v)}>{printView ? t("b2b.closePrint") : t("b2b.printInvoice")}</button>
-        {printView ? <button type="button" className="btn-touch" onClick={() => window.print()}>{t("so.print")}</button> : null}
+        {printView ? <button type="button" className="btn-touch" onClick={() => printDocument()}>{t("so.print")}</button> : null}
       </div>
       {printView ? doc : null}
       <h2>
@@ -847,7 +849,7 @@ function ReceiptDetail({ id, onBack, onOpenInvoice }) {
       <div className="biz-actions">
         <button type="button" className="btn-touch" onClick={onBack}>← {t("so.back")}</button>
         <button type="button" className="btn-touch" onClick={() => setPrintView((v) => !v)}>{printView ? t("b2b.closePrint") : t("b2b.printReceipt")}</button>
-        {printView ? <button type="button" className="btn-touch" onClick={() => window.print()}>{t("so.print")}</button> : null}
+        {printView ? <button type="button" className="btn-touch" onClick={() => printDocument()}>{t("so.print")}</button> : null}
       </div>
       {printView ? doc : null}
       <h2>{r.reference} <span className="biz-badge">{t(`b2b.method.${r.method}`)}</span> <ConfirmBadge status={r.confirmStatus} reason={r.rejectReason} /></h2>

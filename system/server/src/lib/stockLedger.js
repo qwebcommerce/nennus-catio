@@ -107,6 +107,14 @@ export async function setStockCount(tx, { orgId, userId, productId, variantId = 
   const row = await lockStockRow(tx, { productId, variantId, branchId });
   const delta = target - (Number(row.quantity) || 0);
   if (delta === 0) return { before: target, after: target, delta: 0 };
+  // fix-pp: stock counted up at a location with no average cost yet comes in at the purchase price
+  // (variant, else product), so opening stock and counts are never valued at nothing.
+  if (delta > 0 && unitCost == null && row.unitCost == null) {
+    const own = variantId
+      ? await tx.productVariant.findUnique({ where: { id: variantId }, select: { cost: true } })
+      : await tx.product.findUnique({ where: { id: productId }, select: { cost: true } });
+    if (own?.cost != null) unitCost = own.cost;
+  }
   return moveStock(tx, {
     orgId,
     userId,

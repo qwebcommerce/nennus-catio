@@ -55,6 +55,7 @@ import b2bRoutes from "./routes/b2b.js";
 import pendingRoutes from "./routes/pending.js";
 // fix-rg: printable documents (purchase orders, vouchers, sales-order receipts / delivery notes)
 import documentRoutes from "./routes/documents.js";
+import companyProfileRoutes from "./routes/companyProfile.js";
 import fileRoutes, { businessFileDownloads } from "./routes/files.js";
 import purchaseOrderExtraRoutes from "./routes/purchaseOrderExtras.js";
 // fix-rb: drivers / dispatch
@@ -195,6 +196,8 @@ app.use("/api/b2b", b2bRoutes);
 app.use("/api/pending", pendingRoutes);
 // fix-rg: printable documents
 app.use("/api/documents", documentRoutes);
+// fix-co: company profile + logo on every receipt (docs/testing/company-profile-receipts.md)
+app.use("/api/company-profile", companyProfileRoutes);
 app.use("/api/files", fileRoutes);
 app.use("/api/business-files", businessFileDownloads);
 app.use("/api/shop/grooming", groomingShopRoutes);

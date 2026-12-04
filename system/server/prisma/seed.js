@@ -1,6 +1,7 @@
 import { PrismaClient } from "../src/lib/prisma-client-bundle.js";
 import bcrypt from "bcryptjs";
 import { toDirhams } from "../src/lib/money.js";
+import { DEFAULT_COMPANY } from "../src/lib/companyDefaults.js";
 
 const prisma = new PrismaClient();
 
@@ -175,6 +176,11 @@ async function main() {
     update: {},
     create: { organizationId: ORG_ID },
   });
+
+  // fix-co: default company profile printed on receipts (an existing profile is never overwritten).
+  for (const org of await prisma.organization.findMany({ where: { companyProfile: null }, select: { id: true } })) {
+    await prisma.companyProfile.upsert({ where: { organizationId: org.id }, update: {}, create: { organizationId: org.id, ...DEFAULT_COMPANY } });
+  }
 
   console.log(
     "تم البذر: admin@petstore.local / admin123 | cashier@petstore.local / cashier123"

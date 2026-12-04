@@ -1,6 +1,7 @@
 import React from "react";
 import { useI18n } from "../context/LanguageContext.jsx";
 import { branchDisplayName } from "../utils/displayLabels.js";
+import { CompanyHeader } from "./docs/CompanyHeader.jsx";
 
 const PAY_KEYS = {
   CASH: "payment.cash",
@@ -21,6 +22,8 @@ export function PaymentReceiptPrint({ txn }) {
 
   return (
     <div>
+      {/* fix-co: company block + logo on every receipt */}
+      <CompanyHeader />
       <h2 style={{ margin: "0 0 16px", fontSize: 22 }}>{t("accounts.collectionReceipt")}</h2>
       <div style={{ marginBottom: 12, fontSize: 13, lineHeight: 1.6 }}>
         <div style={{ fontWeight: 700 }}>
