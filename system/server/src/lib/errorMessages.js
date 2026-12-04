@@ -836,6 +836,10 @@ const EXACT = [
   ["الشعار يجب أن يكون صورة PNG أو JPG أو SVG أو WebP", "The logo must be a PNG, JPG, SVG or WebP image"],
   ["ملف SVG يحتوي على شيفرة أو روابط خارجية وتم رفضه", "The SVG contains scripts or external links and was refused"],
   ["لا يوجد شعار مرفوع لحذفه", "There is no uploaded logo to remove"],
+  // ── fix-hw: till "open drawer (no sale)" (routes/till.js) ──
+  ["اكتب سبب فتح الدرج", "Enter the reason for opening the drawer"],
+  ["اختر موقع البيع", "Choose the till location"],
+  ["لا يمكنك فتح درج موقع آخر", "You cannot open the drawer of another location"],
 ];
 
 const PATTERNS = [

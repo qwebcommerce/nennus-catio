@@ -56,6 +56,7 @@ import pendingRoutes from "./routes/pending.js";
 // fix-rg: printable documents (purchase orders, vouchers, sales-order receipts / delivery notes)
 import documentRoutes from "./routes/documents.js";
 import companyProfileRoutes from "./routes/companyProfile.js";
+import tillRoutes from "./routes/till.js";
 import fileRoutes, { businessFileDownloads } from "./routes/files.js";
 import purchaseOrderExtraRoutes from "./routes/purchaseOrderExtras.js";
 // fix-rb: drivers / dispatch
@@ -198,6 +199,8 @@ app.use("/api/pending", pendingRoutes);
 app.use("/api/documents", documentRoutes);
 // fix-co: company profile + logo on every receipt (docs/testing/company-profile-receipts.md)
 app.use("/api/company-profile", companyProfileRoutes);
+// fix-hw: till hardware — "open drawer (no sale)" with an audit entry (docs/shop-hardware-setup.md)
+app.use("/api/till", tillRoutes);
 app.use("/api/files", fileRoutes);
 app.use("/api/business-files", businessFileDownloads);
 app.use("/api/shop/grooming", groomingShopRoutes);

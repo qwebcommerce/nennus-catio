@@ -12,7 +12,8 @@ import {
   SPLIT_PAYMENT_METHOD_IDS,
   SplitPaymentToggle,
 } from "../components/PaymentMethodControls.jsx";
-import { useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
+import { scanBeep, useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
+import { normalizeBarcode, sameCode } from "../utils/barcode.js";
 import { useCartStore } from "../store/cartStore.js";
 import { useActiveBranchId, useActiveBranchLabel, useBranchContext } from "../context/BranchContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
@@ -26,6 +27,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { lineDirhams, riyals, toDirhams } from "../utils/money.js";
 import { TillDeliveryFields, emptyTillDelivery, tillDeliveryBody } from "../components/TillDeliveryFields.jsx";
 import { printDocument } from "../utils/printDocument.js";
+import { DrawerSlip, OpenDrawerButton } from "../components/TillDrawer.jsx";
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -38,7 +40,8 @@ export default function POS() {
   const branchId = useActiveBranchId();
   const branchName = useActiveBranchLabel(locale);
   const { activeBranch, branches, setActiveBranchId, canChooseBranch } = useBranchContext();
-  const { user, canModule } = useAuth();
+  const { user, canModule, isManager } = useAuth();
+  const isManagerish = Boolean(isManager);
   /** Complimentary goods: manager / owner (complimentary → create). The server checks it again. */
   const canGiveFree = canModule("complimentary", "create");
   const tillKind = activeBranch?.kind || "SHOP";
@@ -112,6 +115,9 @@ export default function POS() {
   const [promptKg, setPromptKg] = useState("1");
   const [todayAppointments, setTodayAppointments] = useState([]);
   const [groomingError, setGroomingError] = useState("");
+  // fix-hw: "open drawer (no sale)" slip printed instead of the receipt for one print.
+  const [drawerSlip, setDrawerSlip] = useState(null);
+  const canOpenDrawer = canModule("pos", "create");
   const searchWrapRef = useRef(null);
   const searchInputRef = useRef(null);
 
@@ -249,7 +255,7 @@ export default function POS() {
   }, [branchId]);
 
   const searchHits = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = normalizeBarcode(search).toLowerCase();
     if (!q) return [];
     return products
       .filter((p) => {
@@ -368,16 +374,51 @@ export default function POS() {
     return () => clearInterval(id);
   }, [softRefreshCatalog]);
 
+  // fix-hw: USB scanner — works with or without the search box focused, any keyboard layout.
+  const [scanFlash, setScanFlash] = useState(null);
+  const scanFlashTimer = useRef(null);
+  const flashScan = useCallback((ok, text) => {
+    setScanFlash({ ok, text, at: Date.now() });
+    if (scanFlashTimer.current) clearTimeout(scanFlashTimer.current);
+    scanFlashTimer.current = setTimeout(() => setScanFlash(null), ok ? 1800 : 6000);
+  }, []);
   const onScan = useCallback(
-    (code) => {
-      const p = products.find((x) => x.barcode === code || x.sku === code);
-      if (p) {
-        pickSearchProduct(p);
+    (raw) => {
+      const code = normalizeBarcode(raw);
+      const active = (x) => x?.isActive !== false;
+      let variant = null;
+      let p = products.find((x) => active(x) && (sameCode(x.barcode, code) || sameCode(x.sku, code)));
+      if (!p) {
+        for (const x of products) {
+          if (!active(x)) continue;
+          const v = (x.variants || []).find((vv) => vv.isActive !== false && (sameCode(vv.barcode, code) || sameCode(vv.sku, code)));
+          if (v) {
+            p = x;
+            variant = v;
+            break;
+          }
+        }
+      }
+      if (p && variant && p.sellBy !== "WEIGHT") {
+        addProduct(p, 1, { variant });
+        setSearch("");
+        setSearchOpen(false);
+        setMsg("");
+        scanBeep(true);
+        flashScan(true, `${productDisplayName(p, locale)} · ${locale === "en" ? variant.labelEn || variant.label : variant.label}`);
         return;
       }
+      if (p) {
+        pickSearchProduct(p);
+        scanBeep(true);
+        flashScan(true, productDisplayName(p, locale));
+        return;
+      }
+      scanBeep(false);
       setMsg(t("pos.barcodeMiss", { code }));
+      flashScan(false, t("pos.barcodeMiss", { code }));
     },
-    [products, pickSearchProduct, t],
+    [products, pickSearchProduct, addProduct, flashScan, locale, t],
   );
 
   useBarcodeScanner(onScan, true);
@@ -770,6 +811,9 @@ export default function POS() {
       api("/api/customers")
         .then(setCustomers)
         .catch(() => {});
+      setDrawerSlip(null);
+      // One print per sale, after the logo has loaded; with Chrome's --kiosk-printing it goes
+      // straight to the receipt printer and its driver opens the cash drawer.
       printDocument({ delayMs: 200 });
     } catch (e) {
       setMsg(e.message || t("pos.saleFailed"));
@@ -877,6 +921,17 @@ export default function POS() {
         </button>
       </div>
 
+      {scanFlash ? (
+        <div
+          className={`pos-scan-flash ${scanFlash.ok ? "is-ok" : "is-miss"}`}
+          role={scanFlash.ok ? "status" : "alert"}
+          data-testid="scan-flash"
+          key={scanFlash.at}
+        >
+          {scanFlash.ok ? `✓ ${scanFlash.text}` : scanFlash.text}
+        </div>
+      ) : null}
+
       {needsCashSessionWarning ? (
         <div
           className="card"
@@ -978,6 +1033,20 @@ export default function POS() {
         <div className="card" style={{ margin: "0 0 8px", padding: "10px 14px", fontSize: 13, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <strong>{branchName || "—"}</strong>
           <span style={{ color: "var(--muted)" }}>{t(`branches.kind.${tillKind}`)}</span>
+          {canOpenDrawer ? (
+            <OpenDrawerButton
+              branchId={branchId}
+              onOpened={(slip) => {
+                setDrawerSlip(slip);
+                printDocument({ delayMs: 200 }).finally(() => setTimeout(() => setDrawerSlip(null), 1600));
+              }}
+            />
+          ) : null}
+          {isManagerish ? (
+            <Link to="/settings/devices" className="btn-touch" style={{ background: "var(--surface2)", textDecoration: "none" }} data-testid="pos-devices-link">
+              {t("hw.devices.short")}
+            </Link>
+          ) : null}
           {tillChoices.length > 1 ? (
             <button
               type="button"
@@ -1052,7 +1121,15 @@ export default function POS() {
           />
         </div>
         <div className="pos-checkout-column">
-          <div className="pos-column-scroll">
+          <div
+            className="pos-column-scroll"
+            onFocusCapture={(e) => {
+              // fix-hw: the Windows touch keyboard covers the lower half of the screen — keep the
+              // field being typed in near the middle.
+              const el = e.target;
+              if (el?.tagName === "INPUT" || el?.tagName === "TEXTAREA") setTimeout(() => el.scrollIntoView?.({ block: "center", behavior: "smooth" }), 250);
+            }}
+          >
           <div className="card">
             <div style={{ fontWeight: 800, marginBottom: 8 }}>{t("pos.heldList")}</div>
             {heldList.length === 0 ? (
@@ -1586,7 +1663,7 @@ export default function POS() {
         className={`print-invoice ${classFor("retail")}`}
         style={{ position: "fixed", left: -99999, top: 0, width: 400 }}
       >
-        <InvoicePrint sale={lastSale} branchName={branchName} />
+        {drawerSlip ? <DrawerSlip slip={drawerSlip} /> : <InvoicePrint sale={lastSale} branchName={branchName} />}
       </div>
     </div>
   );

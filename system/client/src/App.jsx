@@ -44,6 +44,7 @@ import Cash from "./pages/Cash.jsx";
 import Audit from "./pages/Audit.jsx";
 import Alerts from "./pages/Alerts.jsx";
 import Settings from "./pages/Settings.jsx";
+import Devices from "./pages/Devices.jsx";
 import SalesHistory from "./pages/SalesHistory.jsx";
 import SalesOrders from "./pages/SalesOrders.jsx";
 import B2B from "./pages/B2B.jsx";
@@ -213,6 +214,15 @@ export default function App() {
             }
           />
           <Route path="/settings" element={<Settings />} />
+          {/* fix-hw: printer / drawer / scanner test and till setup (admin + supervisor / manager) */}
+          <Route
+            path="/settings/devices"
+            element={
+              <Protected roles={["ADMIN", "SUPERVISOR", "MANAGER"]}>
+                <Devices />
+              </Protected>
+            }
+          />
           <Route path="/print-settings" element={<Navigate to="/settings" replace />} />
           <Route
             path="/reports"
