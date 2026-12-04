@@ -46,6 +46,8 @@ import { planCouponDemo } from "./demo/coupons.mjs";
 import { planDocumentsDemo } from "./demo/documents.mjs";
 // fix-gl: ledger backfill, opening balances, manual journals, a closed period
 import { loadAccountingDemo } from "./demo/accounting.mjs";
+// fix-ux: a former staff member removed by the owner (archived, "Show removed")
+import { planStaffRemovalDemo } from "./demo/staffRemoval.mjs";
 
 const command = String(process.argv[2] || "").toLowerCase();
 const START = Date.now();
@@ -1385,6 +1387,8 @@ function buildPlan(ctx, now) {
   planPaymentConfirmDemo({ at, api, T, owner, S, L, ctx, basket, addStock, qDay, upload: api.upload });
   // ---- fix-rg: a PO paid in advance (nothing received) and a SO paid awaiting confirmation (scripts/demo/documents.mjs)
   planDocumentsDemo({ at, api, owner, S, L, qDay, riyals, upload: api.upload });
+  // ---- fix-ux: a former shop assistant removed by the owner (scripts/demo/staffRemoval.mjs)
+  planStaffRemovalDemo({ at, api, owner, S, L, ctx });
 
   return plan;
 }
