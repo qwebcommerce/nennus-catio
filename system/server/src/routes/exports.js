@@ -1,13 +1,13 @@
 import { Router } from "express";
 import * as XLSX from "xlsx";
 import { prisma } from "../lib/prisma.js";
-import { authMiddleware, requireModule } from "../middleware/auth.js";
+import { authMiddleware, hasModule, requireModule } from "../middleware/auth.js";
 import { d, money, sum } from "../lib/money.js";
 import { qatarRange } from "../lib/qatarTime.js";
 import { financeFilters, financeSummary, financeTransactions, stockValueRows } from "../lib/financeData.js";
 import { tablePdf } from "../lib/pdfTable.js";
 import { EXTRA_ENUMS, EXTRA_HEAD, EXTRA_LISTS, EXTRA_MONEY, EXTRA_TITLES, EXTRA_VALUES, buildExtraList, extraProfitRows } from "../lib/exportExtras.js";
-import { ANALYTICS_HEAD, ANALYTICS_LISTS, ANALYTICS_MONEY, ANALYTICS_NUMERIC, ANALYTICS_TITLES, buildAnalyticsList } from "../lib/analyticsExports.js";
+import { ANALYTICS_HEAD, ANALYTICS_LISTS, ANALYTICS_MONEY, ANALYTICS_NUMERIC, ANALYTICS_TITLES, COST_LISTS, buildAnalyticsList } from "../lib/analyticsExports.js";
 
 const router = Router();
 router.use(authMiddleware);
@@ -510,6 +510,10 @@ router.get("/:list", async (req, res, next) => {
   if (!mod) return res.status(404).json({ error: "Unknown list" });
   return requireModule(mod, "export")(req, res, async () => {
     try {
+      // fix-pp: profitability lists show costs and margins (Costs → view as well).
+      if (COST_LISTS.has(req.params.list) && !(await hasModule(req, "costs", "view"))) {
+        return res.status(403).json({ error: "لا تملك صلاحية هذا الإجراء", errorAr: "لا تملك صلاحية هذا الإجراء", errorEn: "Insufficient permission for this action", code: "FORBIDDEN", module: "costs", action: "view" });
+      }
       const lang = String(req.query.lang || "en").toLowerCase() === "ar" ? "ar" : "en";
       const list = req.params.list;
       const built = await buildList(list, req, lang);

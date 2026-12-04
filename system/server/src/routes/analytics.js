@@ -17,6 +17,8 @@ import { authMiddleware, requireModule } from "../middleware/auth.js";
 import { qatarDayKey, qatarDayStart, qatarRange } from "../lib/qatarTime.js";
 import { groomingAnalytics, newUsersAnalytics, peakHoursAnalytics, productAnalytics, todaySummary } from "../lib/analytics.js";
 import { expenseHistory, historyFilters, transactionHistory } from "../lib/history.js";
+// fix-pp: product profitability (Finance → view and Costs → view).
+import { productProfitability } from "../lib/productProfit.js";
 
 const router = Router();
 router.use(authMiddleware);
@@ -55,6 +57,16 @@ router.get("/products", async (req, res) => {
   const dates = analyticsRange(req, res);
   if (!dates) return;
   res.json(await productAnalytics(req.user.organizationId, dates, { branchId: branchOf(req), top: req.query.top }));
+});
+
+/**
+ * fix-pp: GET /api/analytics/profitability — per product and category: quantity sold / returned,
+ * revenue, cost, gross profit, margin, and the reconciliation with Finance's gross profit.
+ */
+router.get("/profitability", requireModule("costs", "view"), async (req, res) => {
+  const dates = analyticsRange(req, res);
+  if (!dates) return;
+  res.json(await productProfitability(req.user.organizationId, dates, { branchId: branchOf(req) }));
 });
 
 router.get("/users", async (req, res) => {
