@@ -31,6 +31,9 @@ import notificationRoutes from "./routes/notifications.js";
 import orgSettingsRoutes from "./routes/orgSettings.js";
 import productImagesRoutes from "./routes/productImages.js";
 import petTypeRoutes from "./routes/petTypes.js";
+// fix-inv: "Sold by" units and stock adjustments (docs/testing/units-images-stock-adjust.md)
+import saleUnitRoutes from "./routes/saleUnits.js";
+import stockAdjustmentRoutes from "./routes/stockAdjustments.js";
 import purchaseOrderRoutes from "./routes/purchaseOrders.js";
 import shopRoutes from "./routes/shop.js";
 import groomingShopRoutes from "./routes/groomingShop.js";
@@ -189,6 +192,9 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/org-settings", orgSettingsRoutes);
 app.use("/api/product-images", productImagesRoutes);
 app.use("/api/pet-types", petTypeRoutes);
+// fix-inv
+app.use("/api/sale-units", saleUnitRoutes);
+app.use("/api/stock-adjustments", stockAdjustmentRoutes);
 app.use("/api/purchase-orders", purchaseOrderExtraRoutes);
 app.use("/api/purchase-orders", purchaseOrderRoutes);
 app.use("/api/sales-orders", salesOrderRoutes);

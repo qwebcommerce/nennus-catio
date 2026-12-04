@@ -10,6 +10,7 @@ import { writeAudit } from "../lib/auditLog.js";
 import { checkGatewayPayment } from "../lib/paymentLookup.js";
 import { assertVersion, clientVersion, isStaleEditError, requireVersion, staleEditError, versionedUpdate } from "../lib/recordVersion.js";
 import { mailCustomer } from "../lib/mailer.js";
+import { assertEditKeepsBookings, assertNoOverlap, futureBookingsIn, hoursSummary, inUseError, lockHours, overlapsOf, readHours, sendHoursError, sortHours } from "../lib/groomingHours.js";
 import { claimCoupon, commitCoupon, couponErrorBody, isCouponError, releaseCouponFor } from "../lib/coupons.js";
 import { priceGrooming, priceBody } from "../lib/groomingPrice.js";
 
@@ -182,24 +183,68 @@ router.patch("/services/:id", requireModule("grooming", "edit"), async (req, res
   res.json(toApi("GroomingService", row));
 });
 
-/** Change or close a grooming hours row (isActive=false stops new bookings in it). NFR-13 versioned. */
+/**
+ * Change or close a grooming hours row (isActive=false stops new bookings in it). NFR-13 versioned.
+ * fix-loc: day, times and capacity can be edited; the result may not overlap another active row
+ * of its day (409 SCHEDULE_OVERLAP), checked under the organisation's hours lock.
+ */
 router.patch("/schedule/:id", requireModule("grooming", "edit"), async (req, res) => {
   const version = requireVersion(req);
-  const existing = await prisma.groomingSchedule.findFirst({ where: { id: req.params.id, organizationId: req.user.organizationId } });
-  if (!existing) return res.status(404).json({ error: "Not found", errorAr: "غير موجود", errorEn: "Not found" });
-  assertVersion(existing, version);
-  const b = req.body || {};
-  const data = {};
-  const time = (v) => /^\d{1,2}:\d{2}$/.test(String(v || "").trim()) ? String(v).trim().padStart(5, "0") : null;
-  if (b.startTime !== undefined) data.startTime = time(b.startTime);
-  if (b.endTime !== undefined) data.endTime = time(b.endTime);
-  if (b.capacity !== undefined) data.capacity = Math.floor(Number(b.capacity) || 0);
-  if (data.startTime === null || data.endTime === null || (data.capacity !== undefined && data.capacity < 1)) {
-    return res.status(400).json({ error: "Times as HH:MM and a capacity of at least one are required", errorAr: "أدخل الأوقات بصيغة HH:MM وسعة واحدة على الأقل", errorEn: "Times as HH:MM and a capacity of at least one are required" });
+  const orgId = req.user.organizationId;
+  try {
+    const row = await prisma.$transaction(async (tx) => {
+      await lockHours(tx, orgId);
+      const existing = await tx.groomingSchedule.findFirst({ where: { id: req.params.id, organizationId: orgId } });
+      if (!existing) throw Object.assign(new Error("غير موجود"), { status: 404, code: "NOT_FOUND", errorAr: "غير موجود", errorEn: "Not found" });
+      assertVersion(existing, version);
+      const { data, merged } = readHours(req.body || {}, existing);
+      await assertNoOverlap(tx, orgId, merged, existing.id);
+      // Lock the day's rows the way bookings do (claimSlot), so no booking lands while we check.
+      await tx.$queryRaw`SELECT id FROM "GroomingSchedule" WHERE "organizationId" = ${orgId} AND weekday IN (${existing.weekday}, ${merged.weekday}) ORDER BY id FOR UPDATE`;
+      await assertEditKeepsBookings(tx, orgId, existing, merged);
+      const saved = await versionedUpdate(tx, "groomingSchedule", { id: existing.id, version, data });
+      await writeAudit({ userId: req.user.sub, action: "GROOMING_SCHEDULE_UPDATE", entityType: "GroomingSchedule", entityId: saved.id, summary: `${hoursSummary(existing)} -> ${hoursSummary(saved)}` }, tx);
+      return saved;
+    }, LOCK_TX);
+    res.json(row);
+  } catch (e) {
+    return sendHoursError(res, e);
   }
-  if (b.isActive !== undefined) data.isActive = Boolean(b.isActive);
-  const row = await versionedUpdate(prisma, "groomingSchedule", { id: existing.id, version, data });
-  res.json(row);
+});
+
+/** fix-loc: how many upcoming bookings fall in a grooming hours row (for the delete dialog). */
+router.get("/schedule/:id/usage", requireModule("grooming", "view"), async (req, res) => {
+  const row = await prisma.groomingSchedule.findFirst({ where: { id: req.params.id, organizationId: req.user.organizationId } });
+  if (!row) return res.status(404).json({ error: "غير موجود", errorAr: "غير موجود", errorEn: "Not found" });
+  res.json({ id: row.id, bookings: await futureBookingsIn(prisma, req.user.organizationId, row) });
+});
+
+/**
+ * fix-loc: deletes a grooming hours row. Bookings do not reference the row (no FK), but an
+ * upcoming booking whose time falls in it (and in no other active row) depends on it: then the
+ * delete is refused (409 SCHEDULE_IN_USE with the count) and the row can be deactivated instead.
+ */
+router.delete("/schedule/:id", requireModule("grooming", "delete"), async (req, res) => {
+  const orgId = req.user.organizationId;
+  try {
+    const out = await prisma.$transaction(async (tx) => {
+      await lockHours(tx, orgId);
+      const existing = await tx.groomingSchedule.findFirst({ where: { id: req.params.id, organizationId: orgId } });
+      if (!existing) throw Object.assign(new Error("غير موجود"), { status: 404, code: "NOT_FOUND", errorAr: "غير موجود", errorEn: "Not found" });
+      const version = clientVersion(req);
+      if (version != null) assertVersion(existing, version);
+      // Lock the day's rows the way bookings do (claimSlot), so no booking lands in it meanwhile.
+      await tx.$queryRaw`SELECT id FROM "GroomingSchedule" WHERE "organizationId" = ${orgId} AND weekday = ${existing.weekday} ORDER BY id FOR UPDATE`;
+      const n = await futureBookingsIn(tx, orgId, existing);
+      if (n > 0) throw inUseError(existing, n);
+      await tx.groomingSchedule.delete({ where: { id: existing.id } });
+      await writeAudit({ userId: req.user.sub, action: "GROOMING_SCHEDULE_DELETE", entityType: "GroomingSchedule", entityId: existing.id, summary: hoursSummary(existing) }, tx);
+      return { ok: true, id: existing.id };
+    }, LOCK_TX);
+    res.json(out);
+  } catch (e) {
+    return sendHoursError(res, e);
+  }
 });
 
 router.get("/", async (req, res) => {
@@ -237,21 +282,31 @@ router.get("/schedule", async (req, res) => {
     where: { organizationId: req.user.organizationId },
     orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
   });
-  res.json(rows);
+  // fix-loc: by day, then start time (as minutes, so a legacy "9:00" sorts right); active rows that
+  // overlap another active row of their day (saved before the no-overlap rule) are flagged.
+  res.json(sortHours(rows).map((r) => ({ ...r, overlapsWith: overlapsOf(rows, r) })));
 });
 
+/**
+ * fix-loc: adds a grooming hours row. HH:MM times, start before end, capacity 1-1000, and no
+ * overlap with another active row of the same day (409 SCHEDULE_OVERLAP naming the slot).
+ * Touching rows (09:00-12:00, 12:00-15:00) are allowed. Two requests at once are serialised.
+ */
 router.post("/schedule", requireModule("grooming", "edit"), async (req, res) => {
-  const weekday = Number(req.body?.weekday);
-  const startTime = String(req.body?.startTime || "").trim();
-  const endTime = String(req.body?.endTime || "").trim();
-  const capacity = Math.floor(Number(req.body?.capacity) || 0);
-  if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6 || !startTime || !endTime || capacity < 1) {
-    return res.status(400).json({ error: "Weekday, times, and a capacity of at least one are required" });
+  const orgId = req.user.organizationId;
+  try {
+    const row = await prisma.$transaction(async (tx) => {
+      const { data } = readHours(req.body || {}, null);
+      await lockHours(tx, orgId);
+      await assertNoOverlap(tx, orgId, { ...data, isActive: true });
+      const created = await tx.groomingSchedule.create({ data: { organizationId: orgId, weekday: data.weekday, startTime: data.startTime, endTime: data.endTime, capacity: data.capacity } });
+      await writeAudit({ userId: req.user.sub, action: "GROOMING_SCHEDULE_CREATE", entityType: "GroomingSchedule", entityId: created.id, summary: hoursSummary(created) }, tx);
+      return created;
+    }, LOCK_TX);
+    res.status(201).json(row);
+  } catch (e) {
+    return sendHoursError(res, e);
   }
-  const row = await prisma.groomingSchedule.create({
-    data: { organizationId: req.user.organizationId, weekday, startTime, endTime, capacity },
-  });
-  res.status(201).json(row);
 });
 
 /** fix-re: desk price check — package price, a generated coupon's discount and the total. Takes no use. */

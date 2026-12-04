@@ -1,0 +1,30 @@
+/** fix-loc: Settings → Locations grouped by kind; grooming hours without overlaps, edit and delete. */
+export const locEntries = [
+  // Locations, grouped by kind (shops first, vans last)
+  ["loc.group.SHOP", "المتاجر", "Shops"],
+  ["loc.group.WAREHOUSE", "المستودعات", "Warehouses"],
+  ["loc.group.FACTORY", "المصانع", "Factories"],
+  ["loc.group.OTHER", "مواقع أخرى", "Other places"],
+  ["loc.group.VAN", "السيارات", "Vans"],
+  ["loc.groupCount", "{{n}} موقع", "{{n}} location(s)"],
+  ["loc.mainHint", "الموقع الرئيسي (المعرض / المتجر) يُختار من المتاجر والمواقع الثابتة النشطة.", "The main location (showroom / store) is picked from the active shops and fixed places."],
+  ["loc.vanNoMainNote", "السيارات لا يمكن أن تكون الموقع الرئيسي.", "Vans can't be the main location."],
+  ["loc.inactiveNoMain", "غير نشط — لا يمكن جعله الموقع الرئيسي", "Inactive — can't be the main location"],
+  // Grooming hours
+  ["gh.hint", "مرتبة حسب اليوم ثم وقت البداية. يمكن أن يكون لليوم عدة فترات لكن دون تداخل؛ لزيادة الحجوزات في نفس الوقت عدّل السعة.", "Sorted by day, then start time. A day can have several slots, but they can't overlap; to take more bookings at once, change the capacity."],
+  ["gh.overlapBadge", "تتداخل مع {{slots}}", "Overlaps {{slots}}"],
+  ["gh.overlapNote", "بعض الساعات المحفوظة سابقاً تتداخل. عدّلها أو احذفها ليظهر كل وقت مرة واحدة.", "Some hours saved earlier overlap. Edit or delete them so each time is listed once."],
+  ["gh.timeInvalid", "أدخل الأوقات بصيغة HH:MM (مثل 09:00)", "Enter the times as HH:MM (such as 09:00)"],
+  ["gh.endAfterStart", "يجب أن يكون وقت النهاية بعد وقت البداية", "The end time must be after the start time"],
+  ["gh.capacityInvalid", "السعة رقم صحيح من 1 إلى 1000", "The capacity must be a whole number from 1 to 1000"],
+  ["gh.deleteTitle", "حذف ساعات التجميل: {{slot}}", "Delete grooming hours: {{slot}}"],
+  ["gh.deleteBody", "ستُحذف هذه الساعات. لا توجد حجوزات قادمة فيها.", "These hours will be removed. No upcoming bookings fall in them."],
+  ["gh.deleteInUse", "{{n}} حجز قادم يقع في هذه الساعات، لذلك لا يمكن حذفها الآن.", "{{n}} upcoming booking(s) fall in these hours, so they can't be deleted now."],
+  ["gh.deactivateHint", "عطّلها لإيقاف الحجوزات الجديدة؛ تبقى الحجوزات الحالية كما هي. يمكن حذفها بعد انتهاء تلك الحجوزات.", "Deactivate them to stop new bookings; the bookings already made stay. They can be deleted once those bookings are done."],
+  ["gh.alreadyInactive", "هذه الساعات معطّلة بالفعل. يمكن حذفها بعد انتهاء الحجوزات القادمة أو نقلها.", "These hours are already inactive. They can be deleted once the upcoming bookings are done or moved."],
+  ["gh.deactivateInstead", "تعطيل بدلاً من ذلك", "Deactivate instead"],
+  ["gh.checking", "جارٍ التحقق من الحجوزات…", "Checking bookings…"],
+  ["gh.deleted", "حُذفت ساعات التجميل {{slot}}", "Grooming hours {{slot}} deleted"],
+  ["gh.capacityShort", "السعة {{n}}", "capacity {{n}}"],
+  ["gh.empty", "لا توجد ساعات تجميل بعد.", "No grooming hours yet."],
+];

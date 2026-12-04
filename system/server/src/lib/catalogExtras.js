@@ -2,6 +2,7 @@ import { Prisma } from "./prisma-client-bundle.js";
 import { staleEditError } from "./recordVersion.js";
 import { requireDirhams } from "./money.js";
 import { parsePiecesPerCarton } from "./stockUnits.js";
+import { productUnitData } from "./saleUnits.js";
 
 export function sellByValue(raw) {
   return String(raw || "").toUpperCase() === "WEIGHT" ? "WEIGHT" : "PIECE";
@@ -18,7 +19,7 @@ function cleanUrl(raw) {
  * Product columns set from the form's extra fields, validated, as one data object, so a
  * save writes the product row once (one version step, NFR-13).
  */
-export async function productExtrasData(tx, { orgId, body }) {
+export async function productExtrasData(tx, { orgId, body, currentUnitId = null }) {
   const data = {};
   if (!body) return data;
   if (body.isPetHouse !== undefined) data.isPetHouse = Boolean(body.isPetHouse);
@@ -33,6 +34,8 @@ export async function productExtrasData(tx, { orgId, body }) {
     data.houseDeliveryFee = raw == null || String(raw).trim() === "" ? 0 : requireDirhams(raw, {}, "house delivery fee");
   }
   if (body.sellBy !== undefined) data.sellBy = sellByValue(body.sellBy);
+  // fix-inv: the "Sold by" unit; its kind decides sellBy (a unit wins over a bare sellBy).
+  Object.assign(data, await productUnitData(tx, { orgId, body, currentUnitId }));
   // Pieces per carton: empty clears it; otherwise a whole number of 2 or more.
   if (body.piecesPerCarton !== undefined) data.piecesPerCarton = parsePiecesPerCarton(body.piecesPerCarton);
   if (body.preferredSupplierId !== undefined) {
