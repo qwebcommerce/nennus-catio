@@ -685,7 +685,7 @@ async function setup(ctx, now) {
     minStockLevel: 2,
     preferredSupplierId: S.supplier[isHouse ? "woodcraft" : p.supplier],
     ...(p.sellBy === "WEIGHT" ? { sellBy: "WEIGHT", initialStock: p.openingGrams, minStockLevel: 3000 } : {}),
-    ...(p.variants ? { variants: p.variants.map((v) => ({ label: v.label, labelEn: v.labelEn, price: v.price, minStockLevel: 2 })) } : {}),
+    ...(p.variants ? { variants: p.variants.map((v) => ({ label: v.label, labelEn: v.labelEn, price: v.price, cost: v.cost, minStockLevel: 2 })) } : {}),
     ...(isHouse
       ? {
           isPetHouse: true, takesStock: p.takesStock, leadTimeDays: p.leadTimeDays ?? 2, houseDeliveryFee: p.houseDeliveryFee,
