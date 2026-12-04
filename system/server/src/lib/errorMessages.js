@@ -829,9 +829,18 @@ const EXACT = [
   ["يمكن حذف المسودة أو القيد المرفوض فقط", "Only a draft or a rejected journal can be deleted"],
   ["يحذف القيدَ من أعدّه فقط", "Only the person who prepared the journal can delete it"],
   ["تعذّر إصلاح الدفتر", "ledger repair failed"],
+  // ── fix-co: company profile and logo (routes/companyProfile.js, lib/companyProfile.js) ──
+  ["أدخل اسم الشركة بالإنجليزية", "Enter the company name in English"],
+  ["البريد الإلكتروني غير صالح", "The email address is not valid"],
+  ["الشعار أكبر من 2 ميغابايت", "The logo is larger than 2 MB"],
+  ["الشعار يجب أن يكون صورة PNG أو JPG أو SVG أو WebP", "The logo must be a PNG, JPG, SVG or WebP image"],
+  ["ملف SVG يحتوي على شيفرة أو روابط خارجية وتم رفضه", "The SVG contains scripts or external links and was refused"],
+  ["لا يوجد شعار مرفوع لحذفه", "There is no uploaded logo to remove"],
 ];
 
 const PATTERNS = [
+  // fix-co: company profile field length
+  { ar: "النص طويل جداً (الحد {n} حرفاً)", en: "The text is too long (at most {n} characters)" },
   { ar: "تم بلوغ الحد الأقصى للمستخدمين النشطين ({n})", en: "Active user limit reached ({n})" },
   { ar: "لا يوجد منتج بهذا الرمز: {code}", en: "No product with this code: {code}" },
   { ar: "أدخل كمية أكبر من صفر: {name}", en: "Enter a quantity above zero: {name}" },

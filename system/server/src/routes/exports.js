@@ -6,6 +6,7 @@ import { d, money, sum } from "../lib/money.js";
 import { qatarRange } from "../lib/qatarTime.js";
 import { financeFilters, financeSummary, financeTransactions, stockValueRows } from "../lib/financeData.js";
 import { tablePdf } from "../lib/pdfTable.js";
+import { pdfCompany } from "../lib/companyProfile.js";
 import { EXTRA_ENUMS, EXTRA_HEAD, EXTRA_LISTS, EXTRA_MONEY, EXTRA_TITLES, EXTRA_VALUES, buildExtraList, extraProfitRows } from "../lib/exportExtras.js";
 import { ANALYTICS_HEAD, ANALYTICS_LISTS, ANALYTICS_MONEY, ANALYTICS_NUMERIC, ANALYTICS_TITLES, COST_LISTS, buildAnalyticsList } from "../lib/analyticsExports.js";
 
@@ -550,6 +551,8 @@ router.get("/:list", async (req, res, next) => {
           rows: cells.map((row) => row.map((value, i) => (NUMERIC.has(columns[i]) && typeof value === "number" ? value.toFixed(columns[i] === "ageDays" || columns[i] === "quantity" ? (Number.isInteger(value) ? 0 : 3) : 2) : value))),
           rtl: lang === "ar",
           numeric: columns.map((key) => NUMERIC.has(key)),
+          // fix-co: company block + logo on every PDF
+          company: await pdfCompany(req.user.organizationId),
         });
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${base}.pdf"`);

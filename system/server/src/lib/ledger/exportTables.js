@@ -264,7 +264,7 @@ export function buildTable(report, data, lang, ctx = {}) {
 const riyal = (v) => (typeof v === "number" ? Math.round(v) / 100 : v);
 
 /** Writes the table in a format. Returns { buffer, mime, ext }. */
-export async function writeTable(table, format, lang) {
+export async function writeTable(table, format, lang, company = null) {
   const headers = table.columns.map((c) => (lang === "ar" ? c.ar : c.en));
   const cells = table.rows.map((r) => table.columns.map((c) => {
     const v = r[c.key];
@@ -295,6 +295,7 @@ export async function writeTable(table, format, lang) {
       rows: cells.map((row) => row.map((v, c) => (table.columns[c].kind === "money" && typeof v === "number" ? v.toFixed(2) : v))),
       rtl: lang === "ar",
       numeric: table.columns.map((c) => c.kind !== "text"),
+      company, // fix-co: company block + logo
     });
     return { buffer, mime: "application/pdf", ext: "pdf" };
   }

@@ -1,7 +1,7 @@
 /**
  * fix-rg: data for the printable documents (docs/testing/printable-documents.md).
  *
- *   GET /api/documents/business                          business header (name, contact, CR, VAT, logo)
+ *   GET /api/documents/business                          company header (fix-co: the company profile; same as /api/company-profile)
  *   GET /api/documents/purchase-orders/:id               purchase order + status sheet / goods received note
  *   GET /api/documents/supplier-vouchers/:kind/:id       payment voucher: kind = payment (bill or freight
  *                                                        bill payment) | prepayment
@@ -21,12 +21,12 @@ import { FILE_SELECT } from "../lib/businessFiles.js";
 import { poMoney, sellByMap } from "../lib/purchaseExtras.js";
 import { pairApi, poStatusPair, soStatusPair } from "../lib/orderStatus.js";
 import { loadOrder, paidStatus } from "../lib/salesOrders.js";
+import { companyProfileView } from "../lib/companyProfile.js";
 
 const router = Router();
 router.use(authMiddleware);
 
 const PERSON = { select: { id: true, name: true, nameEn: true } };
-const LOGO_URL = "/brand/logo.png";
 
 /** Reference printed on purchase-order documents (same as pending stock / pending payments). */
 export const poReference = (id) => `PO ${String(id).slice(-6).toUpperCase()}`;
@@ -37,22 +37,9 @@ async function anyModule(req, list) {
   return false;
 }
 
+/** fix-co: the company block printed on every document is the company profile (lib/companyProfile.js). */
 async function businessHeader(orgId) {
-  const org = await prisma.organization.findUnique({
-    where: { id: orgId },
-    select: { name: true, legalName: true, phone: true, publicEmail: true, publicAddress: true, addressText: true, city: true, crNumber: true, vatNumber: true },
-  });
-  return {
-    name: org?.name || "",
-    legalName: org?.legalName || null,
-    phone: org?.phone || null,
-    email: org?.publicEmail || null,
-    address: org?.publicAddress || org?.addressText || null,
-    city: org?.city || null,
-    crNumber: org?.crNumber || null,
-    vatNumber: org?.vatNumber || null,
-    logoUrl: LOGO_URL,
-  };
+  return companyProfileView(orgId);
 }
 
 router.get("/business", async (req, res) => {

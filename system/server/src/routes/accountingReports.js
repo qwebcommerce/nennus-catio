@@ -29,6 +29,7 @@ import {
 } from "../lib/ledger/bankrec.js";
 import { createDraft, deleteDraft, journalDate } from "../lib/ledger/manual.js";
 import { buildTable, writeTable } from "../lib/ledger/exportTables.js";
+import { pdfCompany } from "../lib/companyProfile.js";
 
 const router = Router();
 
@@ -687,7 +688,7 @@ router.get("/export/:report", requireModule("accounting", "export"), wrap(async 
   const data = await LOADERS[report](orgId, req.query);
   const ctx = { branchName: b ? (lang === "ar" ? b.name : b.nameEn || b.name) : null, today: qatarDayKey(), filters: ["userId", "action", "from", "to", "journal"].filter((k) => req.query[k]).map((k) => `${k}: ${req.query[k]}`).join(" · ") };
   const table = buildTable(report, data, lang, ctx);
-  const file = await writeTable(table, format, lang);
+  const file = await writeTable(table, format, lang, format === "pdf" ? await pdfCompany(orgId) : null);
   const params = Object.fromEntries(Object.entries(req.query).filter(([k]) => !["format", "lang"].includes(k)).map(([k, v]) => [k, String(v).slice(0, 100)]));
   await writeAudit({ userId: req.user.sub, action: "ACCOUNTING_EXPORT", entityType: "AccountingReport", entityId: report, branchId: req.query.branchId ? String(req.query.branchId) : null, summary: `${table.title} exported (${format.toUpperCase()}, ${lang.toUpperCase()}, ${table.rows.length} rows)`, meta: { report, format, lang, params, rows: table.rows.length } });
   const name = `${report}-${qatarDayKey()}-${lang}.${file.ext}`;

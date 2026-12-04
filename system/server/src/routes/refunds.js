@@ -29,9 +29,9 @@ router.get("/", async (req, res) => {
     orderBy: { createdAt: "desc" },
     take: Math.min(200, Math.max(1, parseInt(String(limit), 10) || 50)),
     include: {
-      items: { include: { product: { select: { id: true, name: true, sku: true } } } },
-      branch: { select: { name: true } },
-      user: { select: { name: true } },
+      items: { include: { product: { select: { id: true, name: true, nameEn: true, sku: true, sellBy: true } } } },
+      branch: { select: { name: true, nameEn: true } },
+      user: { select: { name: true, nameEn: true } },
       sale: { select: { id: true, total: true, createdAt: true, invoiceNumber: true } },
     },
   });

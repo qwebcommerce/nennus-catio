@@ -26,7 +26,9 @@ import {
 export const BUSINESS_FILE_MAX_BYTES = 10 * 1024 * 1024;
 export const BUSINESS_FILE_MIMES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 // fix-gl: JOURNAL_ATTACHMENT = supporting document of an accounting journal.
-export const FILE_PURPOSES = ["PO_ATTACHMENT", "PAYMENT_PROOF", "JOURNAL_ATTACHMENT"];
+export const FILE_PURPOSES = ["PO_ATTACHMENT", "PAYMENT_PROOF", "JOURNAL_ATTACHMENT",
+  // fix-co: the company logo printed on receipts (lib/companyProfile.js; already a small PNG here).
+  "COMPANY_LOGO"];
 
 /** Methods paid by bank transfer: a proof file is required (owner decision). */
 const PROOF_REQUIRED = new Set(["BANK_TRANSFER", "BANK"]);
