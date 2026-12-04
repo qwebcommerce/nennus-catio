@@ -82,3 +82,10 @@
 }
 /* The audit table keeps readable columns on a phone and scrolls sideways inside its card. */
 .ux-audit-table { min-width: 860px; }
+/* Six columns (the base .audit-table widths were for four and left Record / Summary with no room). */
+.audit-table.ux-audit-table th:nth-child(1), .audit-table.ux-audit-table td:nth-child(1) { width: 15%; }
+.audit-table.ux-audit-table th:nth-child(2), .audit-table.ux-audit-table td:nth-child(2) { width: 19%; }
+.audit-table.ux-audit-table th:nth-child(3), .audit-table.ux-audit-table td:nth-child(3) { width: 13%; }
+.audit-table.ux-audit-table th:nth-child(4), .audit-table.ux-audit-table td:nth-child(4) { width: 12%; }
+.audit-table.ux-audit-table th:nth-child(5), .audit-table.ux-audit-table td:nth-child(5) { width: 15%; }
+.audit-table.ux-audit-table th:nth-child(6), .audit-table.ux-audit-table td:nth-child(6) { width: 26%; }
