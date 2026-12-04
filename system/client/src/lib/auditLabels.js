@@ -123,6 +123,11 @@ const ACTIONS = {
   STAFF_PASSWORD_CHANGE: ["تغيير كلمة المرور", "Password changed"],
   STAFF_PASSWORD_RESET: ["إعادة تعيين كلمة المرور", "Password reset"],
   STOCK_ADJUSTMENT: ["تعديل مخزون", "Stock adjustment"],
+  // fix-inv: stock adjustment (Add / Reduce with a reason) and "Sold by" units
+  STOCK_ADJUST: ["تعديل مخزون (إضافة / إنقاص)", "Stock adjusted (add / reduce)"],
+  PRODUCT_UNIT_CREATE: ["إضافة وحدة بيع", "Sale unit created"],
+  PRODUCT_UNIT_UPDATE: ["تعديل وحدة بيع", "Sale unit updated"],
+  PRODUCT_UNIT_DELETE: ["حذف وحدة بيع", "Sale unit deleted"],
   SUBCATEGORY_CREATE: ["إضافة فئة فرعية", "Subcategory created"],
   SUBCATEGORY_DELETE: ["حذف فئة فرعية", "Subcategory deleted"],
   SUBCATEGORY_UPDATE: ["تعديل فئة فرعية", "Subcategory updated"],
@@ -179,6 +184,9 @@ const TYPES = {
   StockTransfer: ["تحويل مخزون", "Stock transfer"],
   VanReturn: ["مرتجع فان", "Van return"],
   AuditLog: ["سجل التدقيق", "Audit log"],
+  // fix-inv
+  StockAdjustment: ["تعديل مخزون", "Stock adjustment"],
+  SaleUnit: ["وحدة بيع", "Sale unit"],
 };
 
 const words = (code) => {

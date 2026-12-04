@@ -28,6 +28,8 @@ export const PRODUCT_IMPORT_COLUMNS = [
   { key: "stockQty", header: "Stock" },
   { key: "minStock", header: "Stock threshold" },
   { key: "piecesPerCarton", header: "Pieces per carton" },
+  // fix-inv: the "Sold by" unit, by its English or Arabic name (empty = keep / Piece for new products).
+  { key: "saleUnit", header: "Sold by" },
 ];
 
 const HEADER_ALIASES = {
@@ -92,6 +94,13 @@ const HEADER_ALIASES = {
   "pieces per carton": "piecesPerCarton",
   piecespercarton: "piecesPerCarton",
   "carton size": "piecesPerCarton",
+  // fix-inv
+  "sold by": "saleUnit",
+  saleunit: "saleUnit",
+  unit: "saleUnit",
+  "يُباع": "saleUnit",
+  "يباع": "saleUnit",
+  "وحدة البيع": "saleUnit",
 };
 
 function canonicalizeImportRow(raw) {
@@ -129,6 +138,7 @@ export function buildProductSampleExcelBuffer() {
     4,
     2,
     "",
+    "Piece",
   ];
   const ws = XLSX.utils.aoa_to_sheet([headers, example]);
   ws["!cols"] = headers.map((header) => ({ wch: Math.max(18, header.length + 2) }));
@@ -156,6 +166,7 @@ export function buildProductSampleExcelBuffer() {
     ["Stock", "Quantity for the branch selected when you import."],
     ["Stock threshold", "Low-stock alert level for that branch."],
     ["Pieces per carton", "Optional. A whole number of 2 or more; lets staff transfer by the carton."],
+    ["Sold by", "Optional. The name of a sale unit, in English or Arabic (for example Piece or Weight (kg)). Leave blank to keep the product's unit."],
     ["", "Delete the example row before you import. Imported products are saved as drafts."],
   ]);
   notes["!cols"] = [{ wch: 28 }, { wch: 78 }];
@@ -202,6 +213,8 @@ export function buildProductsExcelBuffer(products, inventoryByProductId, { withC
       Stock: inv ? inv.quantity : "",
       "Stock threshold": inv ? inv.minStockLevel : "",
       "Pieces per carton": p.piecesPerCarton ?? "",
+      // fix-inv: the unit's English name (the import reads English or Arabic names back).
+      "Sold by": p.saleUnit ? p.saleUnit.nameEn || p.saleUnit.name : p.sellBy === "WEIGHT" ? "Weight (kg)" : "Piece",
       "Description (Arabic)": p.description ?? "",
     });
     return row;
@@ -283,6 +296,7 @@ export function normalizeImportPreviewRows(rawRows) {
       stockQty: r.stockQty ?? "",
       minStock: r.minStock ?? "",
       piecesPerCarton: r.piecesPerCarton ?? "",
+      saleUnit: cellText(r.saleUnit),
       shortTitle: cellText(r.shortTitle),
       shortTitleEn: cellText(r.shortTitleEn),
       description: cellText(r.description),

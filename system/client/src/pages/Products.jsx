@@ -18,6 +18,23 @@ import { BarcodeInput } from "../components/BarcodeInput.jsx";
 import { usePrintSettings } from "../context/PrintSettingsContext.jsx";
 // fix-pp: purchase price vs selling prices, margins, average costs.
 import { AverageCosts, MarginBadge, PricingFields } from "../components/ProductPricing.jsx";
+// fix-inv: managed "Sold by" units and uploaded extra images.
+import SaleUnitsDialog, { unitName } from "../components/SaleUnitsDialog.jsx";
+
+/** fix-inv: most extra images a product can have (the server keeps the same limit). */
+const GALLERY_MAX = 8;
+let galleryKeySeq = 0;
+const galleryKey = () => `g${++galleryKeySeq}`;
+/** Same checks as the cover image: an image of 2 MB at most. Returns an error or "". */
+function imageFileProblem(file, t) {
+  if (file.size > 2 * 1024 * 1024) return t("inv.gallery.tooLarge", { name: file.name });
+  // The server stores JPEG, PNG and WebP only (a GIF would fail at save).
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return t("inv.gallery.badFile", { name: file.name });
+  return "";
+}
+function revokeGallery(items) {
+  for (const it of items || []) if (it?.previewUrl) URL.revokeObjectURL(it.previewUrl);
+}
 
 function emptyProductForm() {
   return {
@@ -47,8 +64,10 @@ function emptyProductForm() {
     stockReason: "",
     minStockLevel: "5",
     sellBy: "PIECE",
+    saleUnitId: "",
     petTypeIds: [],
-    galleryText: "",
+    /** fix-inv: extra images in order: { key, url } saved, or { key, file, previewUrl } picked (uploaded on save). */
+    galleryItems: [],
     variants: [],
     preferredSupplierId: "",
     isPetHouse: false,
@@ -87,6 +106,10 @@ function ProductsMain() {
       return null;
     });
   const imageFileRef = useRef(null);
+  // fix-inv: "Sold by" units of the organisation and the dialog that manages them.
+  const [saleUnits, setSaleUnits] = useState([]);
+  const [unitsOpen, setUnitsOpen] = useState(false);
+  const galleryFileRef = useRef(null);
   const [page, setPage] = useState(1);
   const [pageSize] = useState(20);
   const [total, setTotal] = useState(0);
@@ -107,6 +130,48 @@ function ProductsMain() {
 
   const activeBranchId = useActiveBranchId();
   const canEditProducts = can("productsEdit");
+
+  // fix-inv: the first active unit of a kind (products saved before units existed show it).
+  const defaultUnitId = (kind) =>
+    saleUnits.find((u) => u.isActive !== false && u.kind === (kind === "WEIGHT" ? "WEIGHT" : "PIECE"))?.id || "";
+  const unitById = (id) => saleUnits.find((u) => u.id === id) || null;
+  const pickUnit = (id) => {
+    const unit = unitById(id);
+    if (!unit) return;
+    setForm((f) => ({ ...f, saleUnitId: unit.id, sellBy: unit.kind }));
+  };
+  // fix-inv: extra images — pick several, preview each, remove (×) or move; uploaded on save.
+  const addGalleryFiles = (files) => {
+    const list = Array.from(files || []);
+    if (!list.length) return;
+    const have = (form.galleryItems || []).length;
+    const room = Math.max(0, GALLERY_MAX - have);
+    const problems = [];
+    const ok = [];
+    for (const file of list) {
+      const bad = imageFileProblem(file, t);
+      if (bad) problems.push(bad);
+      else ok.push(file);
+    }
+    if (ok.length > room) problems.push(t("inv.gallery.max", { max: GALLERY_MAX }));
+    const take = ok.slice(0, room).map((file) => ({ key: galleryKey(), file, previewUrl: URL.createObjectURL(file) }));
+    setFormError(problems.join(" "));
+    if (take.length) setForm((f) => ({ ...f, galleryItems: [...(f.galleryItems || []), ...take] }));
+  };
+  const removeGalleryItem = (key) =>
+    setForm((f) => {
+      const items = f.galleryItems || [];
+      revokeGallery(items.filter((it) => it.key === key));
+      return { ...f, galleryItems: items.filter((it) => it.key !== key) };
+    });
+  const moveGalleryItem = (index, step) =>
+    setForm((f) => {
+      const items = [...(f.galleryItems || [])];
+      const to = index + step;
+      if (to < 0 || to >= items.length) return f;
+      [items[index], items[to]] = [items[to], items[index]];
+      return { ...f, galleryItems: items };
+    });
   // fix-pp: purchase prices and margins only for staff with Costs → view (set: Costs → edit).
   const canSeeCosts = canModule("costs", "view");
   const canEditCosts = canSeeCosts && canModule("costs", "edit");
@@ -186,6 +251,7 @@ function ProductsMain() {
 
   useEffect(() => {
     loadCatalog().catch(() => {});
+    api("/api/sale-units").then((rows) => setSaleUnits(Array.isArray(rows) ? rows : [])).catch(() => setSaleUnits([]));
     api("/api/pet-types")
       .then((rows) => {
         setPetTypes(Array.isArray(rows) ? rows : []);
@@ -205,6 +271,7 @@ function ProductsMain() {
 
   const closeFormModal = () => {
     clearPendingImage();
+    revokeGallery(form.galleryItems);
     setFormMode(null);
     setEditId("");
     setFormError("");
@@ -250,8 +317,9 @@ function ProductsMain() {
       stockReason: "",
       minStockLevel: inv?.minStockLevel != null ? String(inv.minStockLevel) : "5",
       sellBy: p.sellBy || "PIECE",
+      saleUnitId: p.saleUnitId || "",
       petTypeIds: Array.isArray(p.petLinks) ? p.petLinks.map((link) => link.petTypeId || link.petType?.id).filter(Boolean) : [],
-      galleryText: Array.isArray(p.gallery) ? p.gallery.join("\n") : "",
+      galleryItems: Array.isArray(p.gallery) ? p.gallery.filter(Boolean).map((url) => ({ key: galleryKey(), url: String(url) })) : [],
       preferredSupplierId: p.preferredSupplierId || "",
       isPetHouse: p.isPetHouse === true,
       leadTimeDays: p.leadTimeDays != null ? String(p.leadTimeDays) : "",
@@ -368,6 +436,35 @@ function ProductsMain() {
           setImageUploading(false);
         }
       }
+      // fix-inv: extra images picked on the form are uploaded now, in their order, like the cover.
+      let galleryItems = form.galleryItems || [];
+      if (galleryItems.some((it) => it.file)) {
+        setImageUploading(true);
+        try {
+          const next = [];
+          for (const it of galleryItems) {
+            if (!it.file) {
+              next.push(it);
+              continue;
+            }
+            const res = await apiUploadImage(
+              "/api/products/upload-image",
+              it.file,
+              formMode === "edit" && editId ? { productId: editId } : {}
+            );
+            if (!res?.url) throw new Error(t("products.imageUploadFailed"));
+            if (it.previewUrl) URL.revokeObjectURL(it.previewUrl);
+            next.push({ key: it.key, url: res.url });
+            // Uploaded ones stay uploaded if a later step fails (a retry does not upload them again).
+            const done = new Map(next.map((x) => [x.key, x]));
+            setForm((f) => ({ ...f, galleryItems: (f.galleryItems || []).map((x) => done.get(x.key) || x) }));
+          }
+          galleryItems = next;
+        } finally {
+          setImageUploading(false);
+        }
+      }
+      const unitId = form.saleUnitId || defaultUnitId(form.sellBy);
       const catalogBody = {
         name: form.name.trim(),
         nameEn: form.nameEn.trim(),
@@ -391,6 +488,7 @@ function ProductsMain() {
         sku: form.sku || null,
         barcode: form.barcode.trim() || null,
         sellBy: form.sellBy || "PIECE",
+        ...(unitId ? { saleUnitId: unitId } : {}),
         preferredSupplierId: form.preferredSupplierId || null,
         isPetHouse: Boolean(form.isPetHouse),
         leadTimeDays: form.leadTimeDays,
@@ -398,10 +496,7 @@ function ProductsMain() {
         takesStock: form.takesStock !== false,
         piecesPerCarton: form.sellBy === "WEIGHT" ? "" : form.piecesPerCarton ?? "",
         petTypeIds: form.petTypeIds || [],
-        gallery: String(form.galleryText || "")
-          .split("\n")
-          .map((line) => line.trim())
-          .filter(Boolean),
+        gallery: galleryItems.map((it) => it.url).filter(Boolean).slice(0, GALLERY_MAX),
         variants: (form.variants || [])
           .filter((v) => String(v.label || v.labelEn || "").trim() && v.price !== "")
           .map((v) => ({
@@ -1136,6 +1231,15 @@ function ProductsMain() {
       </div>
 
 
+      {/* fix-inv: "Sold by" units, opened from the product form ("Manage units"). */}
+      <SaleUnitsDialog
+        open={unitsOpen}
+        onClose={() => setUnitsOpen(false)}
+        onChanged={(rows) => setSaleUnits(Array.isArray(rows) ? rows : [])}
+        canCreate={canModule("products", "create")}
+        canEdit={canModule("products", "edit")}
+        canDelete={canModule("products", "delete")}
+      />
       {formMode ? (
         <div
           role="dialog"
@@ -1432,13 +1536,42 @@ function ProductsMain() {
                   </label>
                 </>
               ) : null}
-              <label style={fld}>
-                <span>{t("products.sellBy")}</span>
-                <select style={inp} value={form.sellBy || "PIECE"} onChange={(e) => setForm({ ...form, sellBy: e.target.value })}>
-                  <option value="PIECE">{t("products.sellPiece")}</option>
-                  <option value="WEIGHT">{t("products.sellWeight")}</option>
-                </select>
-              </label>
+              <div style={fld}>
+                <label style={fld}>
+                  <span>{t("products.sellBy")}</span>
+                  {saleUnits.length ? (
+                    <select
+                      style={inp}
+                      value={form.saleUnitId || defaultUnitId(form.sellBy)}
+                      onChange={(e) => pickUnit(e.target.value)}
+                      data-testid="sell-by"
+                    >
+                      {saleUnits
+                        .filter((u) => u.isActive !== false || u.id === form.saleUnitId)
+                        .map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {unitName(u, locale)}{u.kind === "WEIGHT" ? ` (${t("pos.perKg")})` : ""}{u.isActive === false ? ` · ${t("inv.units.inactiveTag")}` : ""}
+                          </option>
+                        ))}
+                    </select>
+                  ) : (
+                    <select style={inp} value={form.sellBy || "PIECE"} onChange={(e) => setForm({ ...form, sellBy: e.target.value })} data-testid="sell-by">
+                      <option value="PIECE">{t("products.sellPiece")}</option>
+                      <option value="WEIGHT">{t("products.sellWeight")}</option>
+                    </select>
+                  )}
+                </label>
+                {canModule("products", "create") || canModule("products", "edit") ? (
+                  <button
+                    type="button"
+                    onClick={(e) => { e.preventDefault(); setUnitsOpen(true); }}
+                    data-testid="manage-units"
+                    style={{ background: "none", border: 0, padding: 0, color: "var(--accent)", textDecoration: "underline", cursor: "pointer", font: "inherit", fontSize: 13, alignSelf: "flex-start" }}
+                  >
+                    {t("inv.units.manage")}
+                  </button>
+                ) : null}
+              </div>
               {form.sellBy !== "WEIGHT" ? (
                 <label style={fld}>
                   <span>{t("products.piecesPerCarton")}</span>
@@ -1500,15 +1633,77 @@ function ProductsMain() {
                 )}
                 <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("products.petTypesHint")}</span>
               </fieldset>
-              <label style={fld}>
+              <div style={{ ...fld, gridColumn: "1 / -1" }} data-testid="gallery">
                 <span>{t("products.gallery")}</span>
-                <textarea
-                  style={{ ...inp, minHeight: 72 }}
-                  value={form.galleryText || ""}
-                  onChange={(e) => setForm({ ...form, galleryText: e.target.value })}
-                  placeholder={t("products.galleryHint")}
+                <input
+                  ref={galleryFileRef}
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  style={{ display: "none" }}
+                  data-testid="gallery-input"
+                  disabled={formBusy || imageUploading}
+                  onChange={(e) => {
+                    const files = e.target.files;
+                    addGalleryFiles(files);
+                    e.target.value = "";
+                  }}
                 />
-              </label>
+                {(form.galleryItems || []).length ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }} data-testid="gallery-thumbs">
+                    {(form.galleryItems || []).map((it, index, all) => (
+                      <div
+                        key={it.key}
+                        data-testid="gallery-thumb"
+                        data-pending={it.file ? "1" : "0"}
+                        style={{ position: "relative", width: 96, display: "grid", gap: 4, justifyItems: "center" }}
+                      >
+                        {it.file ? (
+                          <img src={it.previewUrl} alt="" width={96} height={96} style={{ width: 96, height: 96, objectFit: "cover", borderRadius: 12, border: "1px solid var(--border)" }} />
+                        ) : (
+                          <ProductImagePreview url={it.url} alt="" width={96} height={96} />
+                        )}
+                        <button
+                          type="button"
+                          aria-label={t("inv.gallery.remove", { n: index + 1 })}
+                          title={t("inv.gallery.remove", { n: index + 1 })}
+                          data-testid="gallery-remove"
+                          disabled={formBusy || imageUploading}
+                          onClick={() => removeGalleryItem(it.key)}
+                          style={{ position: "absolute", top: -8, insetInlineEnd: -8, width: 30, height: 30, minHeight: 30, padding: 0, borderRadius: 999, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--danger)", fontSize: 18, lineHeight: 1, cursor: "pointer" }}
+                        >
+                          ×
+                        </button>
+                        {it.file ? <span style={{ fontSize: 11, color: "var(--muted)" }}>{t("inv.gallery.new")}</span> : null}
+                        {all.length > 1 ? (
+                          <span style={{ display: "flex", gap: 4 }}>
+                            <button type="button" aria-label={t("inv.gallery.moveBack", { n: index + 1 })} disabled={index === 0 || formBusy} onClick={() => moveGalleryItem(index, -1)} style={{ ...btnSm, minHeight: 32, padding: "0 10px" }} data-testid="gallery-move-back">
+                              {locale === "ar" ? "→" : "←"}
+                            </button>
+                            <button type="button" aria-label={t("inv.gallery.moveNext", { n: index + 1 })} disabled={index === all.length - 1 || formBusy} onClick={() => moveGalleryItem(index, 1)} style={{ ...btnSm, minHeight: 32, padding: "0 10px" }} data-testid="gallery-move-next">
+                              {locale === "ar" ? "←" : "→"}
+                            </button>
+                          </span>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    data-testid="gallery-add"
+                    disabled={formBusy || imageUploading || (form.galleryItems || []).length >= GALLERY_MAX}
+                    onClick={() => galleryFileRef.current?.click()}
+                    style={{ ...btnSm, background: "var(--surface2)" }}
+                  >
+                    {t("inv.gallery.add")}
+                  </button>
+                  <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                    {imageUploading ? t("inv.gallery.uploading") : `${t("inv.gallery.hint", { max: GALLERY_MAX })} (${(form.galleryItems || []).length}/${GALLERY_MAX})`}
+                  </span>
+                </div>
+              </div>
               <div style={{ ...fld, gridColumn: "1 / -1" }}>
                 <span style={{ fontWeight: 600 }}>{t("products.variants")}</span>
                 {(form.variants || []).length ? (

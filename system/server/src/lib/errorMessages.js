@@ -849,12 +849,31 @@ const EXACT = [
   ["أدخل الأوقات بصيغة HH:MM (مثل 09:00)", "Enter the times as HH:MM (such as 09:00)"],
   ["السعة رقم صحيح من 1 إلى 1000", "The capacity must be a whole number from 1 to 1000"],
   ["يجب أن يكون وقت النهاية بعد وقت البداية", "The end time must be after the start time"],
+  // ── fix-inv: "Sold by" units (routes/saleUnits.js, lib/saleUnits.js) ──
+  ["وحدة البيع غير موجودة", "This sale unit was not found"],
+  ["وحدة البيع معطّلة، اختر وحدة أخرى", "This sale unit is turned off. Choose another unit."],
+  ["اكتب اسم الوحدة بالعربية والإنجليزية", "Enter the unit name in Arabic and English"],
+  ["اسم الوحدة طويل جداً (40 حرفاً كحد أقصى)", "The unit name is too long (at most 40 characters)"],
+  ["نوع الوحدة غير صالح (قطعة أو وزن)", "Choose how the unit counts stock (pieces or weight)"],
+  ["توجد وحدة بيع بهذا الاسم بالفعل", "A sale unit with this name already exists"],
+  ["الترتيب يجب أن يكون عدداً صحيحاً", "The order must be a whole number"],
+  // ── fix-inv: stock adjustments (routes/stockAdjustments.js) ──
+  ["لا يمكن تعديل مخزون فرع آخر", "You can't adjust the stock of another location"],
+  ["اختر إضافة أو إنقاص", "Choose Add or Reduce"],
+  ["اختر سبب التعديل", "Choose the reason for the adjustment"],
+  ["الملاحظة طويلة جداً (300 حرف كحد أقصى)", "The note is too long (at most 300 characters)"],
+  ["اكتب السبب عند اختيار «أخرى»", "Describe the reason when you choose Other"],
+  ["الحجم غير تابع للمنتج", "This variant is not on the product"],
 ];
 
 const PATTERNS = [
   // fix-loc: grooming hours overlap / delete refused while upcoming bookings fall in them
   { ar: "ساعات {day} {range} تتداخل مع الساعات الموجودة {range2}. يمكن أن يكون لليوم عدة فترات لكن دون تداخل؛ لزيادة الحجوزات في نفس الوقت عدّل السعة.", en: "{day} {range} overlaps the existing hours {range2}. A day can have several slots, but they can't overlap; to take more bookings at once, change the capacity." },
   { ar: "لا يمكن حذف ساعات {day} {range}: {n} حجز قادم يقع فيها. عطّلها لإيقاف الحجوزات الجديدة.", en: "{day} {range} can't be deleted: {n} upcoming booking(s) fall in these hours. Deactivate it to stop new bookings." },
+  // fix-inv: sale units in use / stock adjustment below zero
+  { ar: "وحدة البيع مستخدمة في {n} منتج. عطّلها بدلاً من الحذف.", en: "This sale unit is used by {n} product(s). Deactivate it instead." },
+  { ar: "لا يمكن تغيير نوع الوحدة لأن {n} منتج يستخدمها", en: "The unit's kind can't change while {n} product(s) use it" },
+  { ar: "لا يمكن الإنقاص أكثر من الموجود ({n})", en: "You can't reduce more than is on hand ({n})" },
   // fix-ux: delete refused while the record is used / the person still has open work
   { ar: "نوع الحيوان مستخدم في {n} سجل (منتجات {a}، حيوانات العملاء {b}، باقات العناية {c}). عطّله بدلاً من الحذف.", en: "This pet type is used by {n} record(s) (products {a}, customers' pets {b}, grooming packages {c}). Deactivate it instead." },
   { ar: "منطقة التوصيل مستخدمة في {n} سجل (طلبات {a}، حجوزات {b}، مهام توصيل {c}). عطّلها بدلاً من الحذف.", en: "This delivery area is used by {n} record(s) (orders {a}, bookings {b}, delivery jobs {c}). Deactivate it instead." },

@@ -22,6 +22,7 @@ import {
 } from "../lib/productBarcode.js";
 import { productExtrasData, syncProductExtras, syncProductLinks } from "../lib/catalogExtras.js";
 import { parsePiecesPerCarton } from "../lib/stockUnits.js";
+import { ensureSaleUnits } from "../lib/saleUnits.js";
 import { assertVersion, requireVersion, versionedUpdate } from "../lib/recordVersion.js";
 import { writeAudit } from "../lib/auditLog.js";
 import { normalizeImage } from "../lib/imageNormalize.js";
@@ -286,6 +287,13 @@ async function runProductImportFromRows({ orgId, userId, branchId, rows, asDraft
   // fix-pp: stock values gained by filling empty unit costs (posted to the ledger at the end).
   const fills = [];
   if (editCosts) await settleLedgerBeforeFill(orgId);
+  // fix-inv: "Sold by" column → the organisation's sale units, by English or Arabic name.
+  await ensureSaleUnits(prisma, orgId);
+  const saleUnits = await prisma.saleUnit.findMany({ where: { organizationId: orgId } });
+  const unitByName = (text) => {
+    const k = String(text || "").trim().toLowerCase();
+    return saleUnits.find((u) => u.isActive && (u.nameEn.trim().toLowerCase() === k || u.name.trim().toLowerCase() === k)) || null;
+  };
 
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i] || {};
@@ -340,6 +348,13 @@ async function runProductImportFromRows({ orgId, userId, branchId, rows, asDraft
       continue;
     }
 
+    const unitText = r.saleUnit != null ? String(r.saleUnit).trim() : "";
+    const saleUnit = unitText ? unitByName(unitText) : null;
+    if (unitText && !saleUnit) {
+      errors.push({ row: rowNum, message: `وحدة غير معروفة: ${unitText}` });
+      continue;
+    }
+
     const catalog = await resolveCatalogFromExcel(orgId, {
       categoryName: r.category,
       subcategoryName: r.subcategory,
@@ -369,6 +384,7 @@ async function runProductImportFromRows({ orgId, userId, branchId, rows, asDraft
       subcategoryId: catalog.subcategoryId,
       ...(imageUrl ? { imageUrl } : {}),
       ...(piecesPerCarton !== undefined ? { piecesPerCarton } : {}),
+      ...(saleUnit ? { saleUnitId: saleUnit.id, sellBy: saleUnit.kind } : {}),
       isActive,
     };
 
@@ -717,6 +733,7 @@ router.get("/export/excel", requireModule("products", "export"), async (req, res
       include: {
         productCategory: { select: { id: true, name: true, nameEn: true } },
         productSubcategory: { select: { id: true, name: true, nameEn: true } },
+        saleUnit: { select: { name: true, nameEn: true } }, // fix-inv: "Sold by" column
         ...(branchId ? { inventories: { where: { branchId } } } : {}),
       },
     });
@@ -1170,6 +1187,10 @@ router.post("/", requireModule("products", "create"), async (req, res) => {
     },
   });
   await linkProductImage(req.user.organizationId, product.id, imageTrim);
+  // fix-inv: extra images uploaded from the form belong to the product too (DB-stored images).
+  for (const url of Array.isArray(req.body?.gallery) ? req.body.gallery.slice(0, 8) : []) {
+    await linkProductImage(req.user.organizationId, product.id, String(url || ""));
+  }
   res.status(201).json(withResolvedImageUrl(product));
 });
 
@@ -1305,7 +1326,7 @@ router.patch("/:id", requireModule("products", "edit"), async (req, res) => {
     const fills = [];
     // NFR-13: one conditional write of the product row (form fields + extras), then its links.
     const p = await prisma.$transaction(async (tx) => {
-      const extras = await productExtrasData(tx, { orgId: req.user.organizationId, body: data });
+      const extras = await productExtrasData(tx, { orgId: req.user.organizationId, body: data, currentUnitId: existing.saleUnitId });
       await versionedUpdate(tx, "product", { id: existing.id, version, data: { ...update, ...extras } });
       await syncProductLinks(tx, { orgId: req.user.organizationId, productId: existing.id, body: data });
       // fix-pp: a purchase price set now fills stock rows that have no unit cost yet (opening
@@ -1324,6 +1345,10 @@ router.patch("/:id", requireModule("products", "edit"), async (req, res) => {
     }
     if (update.imageUrl !== undefined) {
       await linkProductImage(req.user.organizationId, p.id, update.imageUrl);
+    }
+    // fix-inv: extra images uploaded from the form belong to the product too (DB-stored images).
+    for (const url of Array.isArray(p.gallery) ? p.gallery : []) {
+      await linkProductImage(req.user.organizationId, p.id, String(url || ""));
     }
     await removeUnusedProductImages(req.user.organizationId, existing, p);
     const onlyActive =
