@@ -1,0 +1,84 @@
+/* fix-ux: in-app dialogs and inline editors (Users, Pet types & delivery, Audit log). */
+.ux-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.55);
+}
+.ux-dialog {
+  width: min(480px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+  box-sizing: border-box;
+}
+.ux-dialog__title { margin: 0; font-size: 18px; }
+.ux-dialog__body { display: grid; gap: 10px; font-size: 14px; line-height: 1.5; }
+.ux-dialog__body p { margin: 0; }
+.ux-dialog__body ul { margin: 0; padding-inline-start: 20px; }
+.ux-dialog__error { color: var(--danger); font-size: 13px; }
+.ux-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.ux-btn { min-height: 44px; min-width: 44px; padding: 0 16px; background: var(--surface2); color: var(--text); }
+.ux-btn--primary { background: var(--accent); color: #fff; }
+.ux-btn--danger { background: var(--danger); color: #fff; }
+.ux-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.ux-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
+.ux-field input, .ux-field select { width: 100%; box-sizing: border-box; min-width: 0; min-height: 44px; }
+.ux-note { color: var(--muted); font-size: 13px; }
+.ux-warn { color: var(--danger); font-size: 13px; }
+
+/* Setup rows (pet types, delivery areas and windows) */
+.ux-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.ux-row__text { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.ux-row__actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ux-row--off { opacity: 0.6; }
+.ux-row-edit {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: end;
+  width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface2));
+  box-sizing: border-box;
+}
+.ux-row-edit__actions { display: flex; gap: 6px; flex-wrap: wrap; grid-column: 1 / -1; }
+.ux-row-edit__error { grid-column: 1 / -1; color: var(--danger); font-size: 13px; }
+
+/* Audit log filters */
+.ux-audit-filters {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: end;
+}
+.ux-audit-filters__actions { display: flex; gap: 8px; flex-wrap: wrap; grid-column: 1 / -1; }
+.ux-audit-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--surface2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .ux-audit-filters { grid-template-columns: 1fr 1fr; }
+  .ux-audit-filters .ux-field--wide { grid-column: 1 / -1; }
+  .ux-row-edit { grid-template-columns: 1fr; }
+}
+/* The audit table keeps readable columns on a phone and scrolls sideways inside its card. */
+.ux-audit-table { min-width: 860px; }
