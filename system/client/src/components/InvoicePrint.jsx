@@ -36,11 +36,11 @@ export function InvoicePrint({ sale, branchName }) {
   const qtyText = (it) => (it.product?.sellBy === "WEIGHT" ? `${(Number(it.quantity) / 1000).toFixed(3)} kg` : it.quantity);
 
   return (
-    <div>
+    <div className="inv" data-testid="invoice-print">
       {/* fix-co: company block + logo on every receipt */}
       <CompanyHeader />
-      <h2 style={{ margin: "0 0 16px", fontSize: 22 }}>{t("invoice.title")}</h2>
-      <div style={{ marginBottom: 12, fontSize: 13 }}>
+      <h2 className="inv-title" style={{ margin: "0 0 16px", fontSize: 22 }}>{t("invoice.title")}</h2>
+      <div className="inv-meta" style={{ marginBottom: 12, fontSize: 13 }}>
         <div style={{ fontWeight: 700 }}>
           {branchName || sale.branch?.name || "—"}
         </div>
@@ -102,7 +102,7 @@ export function InvoicePrint({ sale, branchName }) {
           </div>
         ) : null}
       </div>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+      <table className="inv-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
         <thead>
           <tr style={{ borderBottom: "1px solid #ccc" }}>
             <th style={{ textAlign: "start", padding: 8 }}>{t("invoice.colProduct")}</th>
@@ -115,12 +115,12 @@ export function InvoicePrint({ sale, branchName }) {
             <tr key={it.id} style={{ borderBottom: "1px solid #eee" }}>
               <td style={{ padding: 8 }}>{productDisplayName(it.product, locale)}</td>
               <td style={{ padding: 8, textAlign: "center" }}>{qtyText(it)}</td>
-              <td style={{ padding: 8 }}>{it.isFree ? t("so.free") : Number(it.subtotal).toFixed(2)}</td>
+              <td className="num" style={{ padding: 8 }}>{it.isFree ? t("so.free") : Number(it.subtotal).toFixed(2)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <div style={{ marginTop: 12, fontSize: 14 }}>
+      <div className="inv-sums" style={{ marginTop: 12, fontSize: 14 }}>
         <div>
           {t("invoice.subtotal")} {linesSubtotal.toFixed(2)} {cur}
         </div>
@@ -135,11 +135,11 @@ export function InvoicePrint({ sale, branchName }) {
           </div>
         ) : null}
       </div>
-      <div style={{ marginTop: 16, fontWeight: 800, fontSize: 16 }}>
+      <div className="inv-total" style={{ marginTop: 16, fontWeight: 800, fontSize: 16 }}>
         {t("invoice.total")} {Number(sale.total).toFixed(2)} {cur}
       </div>
       {Number(sale.amountDue ?? 0) > 0.001 ? (
-        <div style={{ marginTop: 10, fontSize: 14 }}>
+        <div className="inv-due" style={{ marginTop: 10, fontSize: 14 }}>
           <div>
             {t("invoice.amountPaid")}: {Number(sale.amountPaid ?? sale.total).toFixed(2)} {cur}
           </div>
@@ -148,6 +148,8 @@ export function InvoicePrint({ sale, branchName }) {
           </div>
         </div>
       ) : null}
+      {/* fix-hw: a little paper after the last line so the cutter never cuts through text */}
+      <div className="inv-end" aria-hidden="true" />
     </div>
   );
 }

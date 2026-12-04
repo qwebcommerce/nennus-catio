@@ -2848,30 +2848,7 @@ a.app-sidebar-link.is-active .app-sidebar-badge {
     max-width: 7.5in !important;
     padding: 0.45in !important;
   }
-  .print-invoice.print-paper--thermal80 {
-    width: 72mm !important;
-    max-width: 72mm !important;
-    padding: 2mm 3mm !important;
-    font-size: 10px !important;
-  }
-  .print-invoice.print-paper--thermal80 h2 {
-    font-size: 14px !important;
-  }
-  .print-invoice.print-paper--thermal80 table {
-    font-size: 9px !important;
-  }
-  .print-invoice.print-paper--thermal58 {
-    width: 48mm !important;
-    max-width: 48mm !important;
-    padding: 2mm !important;
-    font-size: 9px !important;
-  }
-  .print-invoice.print-paper--thermal58 h2 {
-    font-size: 12px !important;
-  }
-  .print-invoice.print-paper--thermal58 table {
-    font-size: 8px !important;
-  }
+  /* fix-hw: thermal 80 / 58 mm receipts → see "fix-hw: thermal receipts" at the end of this file. */
 
   /* تقارير لوحة التحكم */
   .dashboard-print-area.print-paper--a4 {
@@ -4601,13 +4578,13 @@ html:not([data-theme="light"]) .accounts-kind--collect {
 .co-print-only { display: none; }
 /* Thermal receipts (80 / 58 mm): stacked and centred, smaller logo and text. */
 .print-paper--thermal80 .co-head,
-.print-paper--thermal58 .co-head { flex-direction: column; align-items: center; text-align: center; gap: 3px; font-size: 9px; border-bottom: 1px dashed #333; }
+.print-paper--thermal58 .co-head { flex-direction: column; align-items: center; text-align: center; gap: 3px; font-size: 11px; border-bottom: 1px dashed #000; }
 .print-paper--thermal80 .co-logo { width: 14mm; height: 14mm; }
 .print-paper--thermal58 .co-logo { width: 11mm; height: 11mm; }
-.print-paper--thermal80 .co-name { font-size: 12px; }
-.print-paper--thermal58 .co-name { font-size: 10.5px; }
+.print-paper--thermal80 .co-name { font-size: 14px; }
+.print-paper--thermal58 .co-name { font-size: 12px; }
 .print-paper--thermal80 .co-country,
-.print-paper--thermal58 .co-country { font-size: 8px; }
+.print-paper--thermal58 .co-country { font-size: 11px; }
 @media (max-width: 420px) {
   .co-logo { width: 44px; height: 44px; }
   .co-name { font-size: 14px; }
@@ -4635,7 +4612,188 @@ html:not([data-theme="light"]) .accounts-kind--collect {
 .rg-doc--thermal { max-width: 80mm; padding: 6px; }
 .rg-doc--thermal .rg-doc-head { flex-direction: column; align-items: stretch; }
 .rg-doc--thermal .rg-doc-title { text-align: center; }
-@media print {
-  .rg-doc.rg-doc--thermal { page: auto; max-width: 72mm !important; width: 72mm !important; margin: 0 !important; font-size: 9pt !important; }
-  .rg-doc.rg-doc--thermal.print-paper--thermal58 { max-width: 48mm !important; width: 48mm !important; font-size: 8pt !important; }
+/* fix-hw: print sizes of thermal documents → "fix-hw: thermal receipts" below. */
+
+/* ---- fix-hw: thermal receipts (80 mm roll: 72 mm printable = 576 dots; 58 mm roll: 48 mm) ----
+ * Applied on screen too (the till's print block is off-screen; documents show a true-width preview),
+ * so utils/printDocument.js can measure the receipt and give the page exactly its height:
+ * one continuous strip, one cut, never a blank second page. Thermal heads print grey as faint dots,
+ * so everything is pure black on white, text ≥ 12 px, the logo greyscale and high-contrast. */
+.print-invoice.print-paper--thermal80,
+.print-invoice.print-paper--thermal58 {
+  width: 72mm !important;
+  max-width: 72mm !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  padding: 1mm 2mm 0 !important;
+  margin: 0 auto !important;
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+  color: #000 !important;
+  background: #fff !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  font-family: Tahoma, "Segoe UI", Arial, "Noto Sans Arabic", sans-serif;
+  border: 0 !important;
+  border-radius: 0 !important;
 }
+.print-invoice.print-paper--thermal58 {
+  width: 48mm !important;
+  max-width: 48mm !important;
+  padding: 1mm 1mm 0 !important;
+  font-size: 11px !important;
+}
+.print-invoice.print-paper--thermal80 *,
+.print-invoice.print-paper--thermal58 * {
+  color: #000 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  opacity: 1 !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.print-invoice.print-paper--thermal80 h2,
+.print-invoice.print-paper--thermal58 h2 {
+  font-size: 15px !important;
+  margin: 2px 0 6px !important;
+  text-align: center;
+}
+.print-invoice.print-paper--thermal80 h3,
+.print-invoice.print-paper--thermal58 h3 { font-size: 13px !important; }
+.print-invoice.print-paper--thermal80 .inv-meta,
+.print-invoice.print-paper--thermal58 .inv-meta { font-size: inherit !important; margin-bottom: 6px !important; }
+.print-invoice.print-paper--thermal80 table,
+.print-invoice.print-paper--thermal58 table {
+  width: 100% !important;
+  table-layout: auto;
+  border-collapse: collapse !important;
+  font-size: inherit !important;
+}
+.print-invoice.print-paper--thermal80 th,
+.print-invoice.print-paper--thermal80 td,
+.print-invoice.print-paper--thermal58 th,
+.print-invoice.print-paper--thermal58 td {
+  padding: 2px 1px !important;
+  border: 0 !important;
+  vertical-align: top;
+  font-weight: inherit;
+}
+.print-invoice.print-paper--thermal80 thead tr,
+.print-invoice.print-paper--thermal58 thead tr { border-bottom: 1px solid #000 !important; }
+.print-invoice.print-paper--thermal80 th,
+.print-invoice.print-paper--thermal58 th { font-weight: 700 !important; }
+.print-invoice.print-paper--thermal80 tbody tr,
+.print-invoice.print-paper--thermal58 tbody tr { border-bottom: 1px dotted #000 !important; }
+.print-invoice.print-paper--thermal80 .num,
+.print-invoice.print-paper--thermal58 .num,
+.print-invoice.print-paper--thermal80 td:last-child,
+.print-invoice.print-paper--thermal58 td:last-child { white-space: nowrap; text-align: end !important; }
+.print-invoice.print-paper--thermal80 .inv-sums,
+.print-invoice.print-paper--thermal58 .inv-sums { font-size: inherit !important; margin-top: 6px !important; }
+.print-invoice.print-paper--thermal80 .inv-total,
+.print-invoice.print-paper--thermal58 .inv-total,
+.print-invoice.print-paper--thermal80 .rg-doc-total,
+.print-invoice.print-paper--thermal58 .rg-doc-total {
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  margin-top: 6px !important;
+  padding: 3px 0 !important;
+  border-top: 2px solid #000 !important;
+  border-bottom: 2px solid #000 !important;
+}
+.print-invoice.print-paper--thermal80 .inv-due,
+.print-invoice.print-paper--thermal58 .inv-due { font-size: inherit !important; }
+.print-invoice.print-paper--thermal80 .inv-end,
+.print-invoice.print-paper--thermal58 .inv-end { height: 4mm; }
+.print-invoice.print-paper--thermal80 .co-logo,
+.print-invoice.print-paper--thermal58 .co-logo,
+.print-invoice.print-paper--thermal80 img,
+.print-invoice.print-paper--thermal58 img { filter: grayscale(1) contrast(1.6); }
+.print-invoice.print-paper--thermal80 .co-head,
+.print-invoice.print-paper--thermal58 .co-head { border-bottom: 1px dashed #000 !important; }
+/* Shared document frame (refund, online order, grooming, transfer… receipts) on thermal paper. */
+.print-invoice.rg-doc.rg-doc--thermal .rg-doc-head { border-bottom: 1px solid #000 !important; flex-direction: column; align-items: stretch; }
+.print-invoice.rg-doc.rg-doc--thermal .rg-doc-small { font-size: 11px !important; }
+.print-invoice.rg-doc.rg-doc--thermal .rg-doc-facts > div { grid-template-columns: minmax(60px, 42%) 1fr; gap: 4px; }
+.print-invoice.rg-doc.rg-doc--thermal .rg-doc-sum { width: 100% !important; }
+.print-invoice.rg-doc.rg-doc--thermal .rg-doc-sum > div { border-bottom: 1px dotted #000 !important; }
+.print-invoice.rg-doc.rg-doc--thermal .rg-doc-ref { font-size: 13px !important; }
+.print-invoice.rg-doc.rg-doc--thermal::after { content: ""; display: block; height: 4mm; }
+
+@media print {
+  /* printDocument() marks the receipt's ancestors (hw-print-path) and the body (hw-print-open):
+     everything else is removed from the layout, so hidden page content leaves no blank pages. */
+  body.hw-print-open *:not(.hw-print-path):not(.hw-print-target):not(.hw-print-target *) { display: none !important; }
+  body.hw-print-open .hw-print-path {
+    display: block !important; position: static !important; margin: 0 !important; padding: 0 !important;
+    border: 0 !important; width: auto !important; max-width: none !important; min-width: 0 !important;
+    min-height: 0 !important; height: auto !important; overflow: visible !important; box-shadow: none !important;
+    background: #fff !important; transform: none !important; visibility: visible !important;
+  }
+  html:has(body.hw-print-open) { background: #fff !important; }
+  body.hw-print-open { margin: 0 !important; padding: 0 !important; background: #fff !important; min-width: 0 !important; min-height: 0 !important; overflow: visible !important; }
+  body.hw-print-open .hw-print-target { position: static !important; left: auto !important; top: auto !important; visibility: visible !important; }
+  .print-invoice.print-paper--thermal80,
+  .print-invoice.print-paper--thermal58 { page: auto !important; break-inside: auto; }
+  .print-invoice.print-paper--thermal80 tr,
+  .print-invoice.print-paper--thermal58 tr { break-inside: avoid; }
+}
+
+/* fix-hw: scan feedback on the till */
+.pos-scan-flash { margin: 0 0 8px; padding: 8px 14px; border-radius: 10px; font-weight: 700; font-size: 15px; animation: pos-scan-in 0.25s ease-out; }
+.pos-scan-flash.is-ok { background: color-mix(in srgb, #16a34a 16%, var(--surface)); border: 1px solid #16a34a; }
+.pos-scan-flash.is-miss { background: color-mix(in srgb, var(--danger, #c62828) 14%, var(--surface)); border: 1px solid var(--danger, #c62828); }
+@keyframes pos-scan-in { from { transform: scale(0.98); opacity: 0.4; } to { transform: none; opacity: 1; } }
+
+/* fix-hw: no-sale drawer dialog + Devices page */
+.hw-modal { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.45); }
+.hw-modal__card { width: min(460px, 100%); display: grid; gap: 10px; padding: 16px; }
+.hw-modal__card input { min-height: 44px; font-size: 16px; }
+.hw-section { display: grid; gap: 10px; }
+.hw-section h2 { margin: 0; font-size: 18px; }
+.hw-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hw-note { margin: 0; font-size: 13px; color: var(--muted); }
+.hw-scan-box { min-height: 48px; font-size: 18px; width: 100%; box-sizing: border-box; }
+.hw-scan-result { margin: 0; display: grid; gap: 4px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.hw-scan-result > div { display: flex; gap: 8px; flex-wrap: wrap; }
+.hw-scan-result dt { color: var(--muted); }
+.hw-scan-result dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.hw-scan-result .hw-span { grid-column: 1 / -1; font-weight: 600; }
+.hw-scan-list { margin: 0; padding-inline-start: 18px; font-size: 13px; color: var(--muted); }
+.hw-checklist { margin: 0; padding-inline-start: 22px; display: grid; gap: 6px; }
+.settings-devices-link { display: block; padding: 14px 16px; font-weight: 700; text-decoration: none; color: var(--text); min-height: 44px; box-sizing: border-box; }
+
+/* fix-hw: shop terminal (15.6" touch, 1366×768 / 1920×1080 at 100–150 % scale): the total and the
+   Pay button stay on screen — pinned to the bottom of the window while the page is taller than it. */
+@media (min-width: 769px) {
+  .pos-checkout-dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 30;
+  }
+  .pos-page-root .pos-checkout-dock__btn,
+  .pos-page-root .pos-checkout-dock__hold { min-height: 52px; }
+}
+/* Medium width (e.g. 1024×768 at 125 %: one column) — the dock floats at the bottom, on the side
+   away from the menu, like on phones. */
+@media (min-width: 769px) and (max-width: 959px) {
+  .pos-page-root { padding-bottom: 130px; }
+  .pos-checkout-dock {
+    position: fixed;
+    bottom: 0;
+    inset-inline-end: 12px;
+    width: min(440px, calc(100vw - 300px));
+    z-index: 40;
+    border-radius: var(--radius) var(--radius) 0 0;
+    background: color-mix(in srgb, var(--surface) 94%, var(--bg));
+  }
+}
+/* Touch: no control smaller than a finger. */
+@media (pointer: coarse) {
+  .pos-qty__btn { width: 44px; height: 44px; }
+  .pos-page-root input[type="checkbox"],
+  .pos-page-root input[type="radio"] { min-width: 22px; min-height: 22px; }
+}
+/* fix-hw: the floating calculator sits above the till's Pay dock, never on top of "Complete sale". */
+body:has(.pos-checkout-dock) .pos-calc { bottom: calc(128px + env(safe-area-inset-bottom, 0px)); }

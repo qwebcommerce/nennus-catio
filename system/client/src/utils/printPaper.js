@@ -12,7 +12,7 @@ const TO_CLASS = {
 const STORAGE_KEY = "petstore-print-paper-v1";
 
 const DEFAULTS = {
-  retail: "A4",
+  retail: "thermal80", // fix-hw: the shop's till prints on the 80 mm receipt printer
   reports: "A4",
   other: "A4",
 };
