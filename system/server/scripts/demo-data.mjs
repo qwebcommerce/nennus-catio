@@ -48,6 +48,8 @@ import { planDocumentsDemo } from "./demo/documents.mjs";
 import { loadAccountingDemo } from "./demo/accounting.mjs";
 // fix-ux: a former staff member removed by the owner (archived, "Show removed")
 import { planStaffRemovalDemo } from "./demo/staffRemoval.mjs";
+// fix-inv: a "Sold by" unit and two stock adjustments with reasons
+import { planStockAdjustDemo } from "./demo/stockAdjust.mjs";
 
 const command = String(process.argv[2] || "").toLowerCase();
 const START = Date.now();
@@ -1389,6 +1391,8 @@ function buildPlan(ctx, now) {
   planDocumentsDemo({ at, api, owner, S, L, qDay, riyals, upload: api.upload });
   // ---- fix-ux: a former shop assistant removed by the owner (scripts/demo/staffRemoval.mjs)
   planStaffRemovalDemo({ at, api, owner, S, L, ctx });
+  // ---- fix-inv: a sale unit and stock adjustments (scripts/demo/stockAdjust.mjs)
+  planStockAdjustDemo({ at, api, owner, S, L, addStock, onHand });
 
   return plan;
 }
