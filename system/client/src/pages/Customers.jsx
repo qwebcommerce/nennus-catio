@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api, editErrorMessage, isStaleEdit } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { statusLabel } from "../utils/statusLabels.js";
 
 const emptyForm = () => ({ name: "", phone: "", email: "", notes: "", accountBalance: "", creditApproved: false, creditLimit: "", isBusiness: false, companyName: "" });
@@ -18,6 +19,7 @@ function editFormOf(c) {
 
 export default function Customers() {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const { isAdmin, isManager, can } = useAuth();
   const showReceivable = can("receivables");
   const showOpeningBalance = isManager;
@@ -125,7 +127,7 @@ export default function Customers() {
   };
 
   const del = async (id) => {
-    if (!confirm(t("customers.confirmDelete"))) return;
+    if (!(await dlg.ask({ title: t("dlg.deleteCustomerTitle"), message: t("customers.confirmDelete"), confirmLabel: t("common.delete"), danger: true, testId: "dlg-customer-delete" }))) return;
     setMsg("");
     try {
       await api(`/api/customers/${id}`, { method: "DELETE" });
@@ -405,6 +407,7 @@ export default function Customers() {
           </tbody>
         </table>
       </div>
+      {dlg.element}
     </div>
   );
 }

@@ -1552,6 +1552,10 @@ model User {
   /// Staff "forgot password": sha256 of the emailed token, valid until resetExpiresAt.
   resetTokenHash String?      @unique
   resetExpiresAt DateTime?
+  /// fix-ux: removed (archived) staff — never signs in again, email freed (tombstone), hidden from the list.
+  removedAt      DateTime?
+  /// fix-ux: the email the account had before it was removed (shown read-only under "Show removed").
+  removedEmail   String?
   branchId       String?
   branch         Branch?      @relation(fields: [branchId], references: [id])
   sales          Sale[]
@@ -1921,6 +1925,14 @@ model AuditLog {
   summary    String?
   meta       String?
   createdAt  DateTime @default(now())
+
+  // fix-ux: audit log filters + keyset paging
+  @@index([createdAt, id])
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@index([branchId, createdAt])
+  @@index([entityType, createdAt])
+  @@index([entityId])
 }
 
 model Refund {

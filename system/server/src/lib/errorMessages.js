@@ -840,9 +840,18 @@ const EXACT = [
   ["اكتب سبب فتح الدرج", "Enter the reason for opening the drawer"],
   ["اختر موقع البيع", "Choose the till location"],
   ["لا يمكنك فتح درج موقع آخر", "You cannot open the drawer of another location"],
+  // ── fix-ux: delete / remove staff (routes/users.js, lib/userRemoval.js) ──
+  ["تمت إزالة هذا الحساب ولا يمكن تعديله", "This account was removed and can't be changed"],
+  ["لا يمكنك حذف حسابك الحالي", "You cannot delete your own account"],
+  ["لا يمكن حذف آخر مشرف أعلى نشط", "You cannot delete the last active top admin"],
 ];
 
 const PATTERNS = [
+  // fix-ux: delete refused while the record is used / the person still has open work
+  { ar: "نوع الحيوان مستخدم في {n} سجل (منتجات {a}، حيوانات العملاء {b}، باقات العناية {c}). عطّله بدلاً من الحذف.", en: "This pet type is used by {n} record(s) (products {a}, customers' pets {b}, grooming packages {c}). Deactivate it instead." },
+  { ar: "منطقة التوصيل مستخدمة في {n} سجل (طلبات {a}، حجوزات {b}، مهام توصيل {c}). عطّلها بدلاً من الحذف.", en: "This delivery area is used by {n} record(s) (orders {a}, bookings {b}, delivery jobs {c}). Deactivate it instead." },
+  { ar: "فترة التوصيل مستخدمة في {n} سجل (طلبات {a}، حجوزات مخزون {b}). عطّلها بدلاً من الحذف.", en: "This delivery window is used by {n} record(s) (orders {a}, stock holds {b}). Deactivate it instead." },
+  { ar: "لا يمكن حذف {name} الآن: {detail}", en: "{name} can't be deleted yet: {detail}" },
   // fix-co: company profile field length
   { ar: "النص طويل جداً (الحد {n} حرفاً)", en: "The text is too long (at most {n} characters)" },
   { ar: "تم بلوغ الحد الأقصى للمستخدمين النشطين ({n})", en: "Active user limit reached ({n})" },

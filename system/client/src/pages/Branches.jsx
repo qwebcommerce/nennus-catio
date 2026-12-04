@@ -3,6 +3,7 @@ import { api, editErrorMessage, isStaleEdit } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useBranchContext } from "../context/BranchContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { branchDisplayName } from "../utils/displayLabels.js";
 import { apiErrorMessage } from "../utils/apiError.js";
@@ -11,6 +12,7 @@ import { LOCATION_KINDS } from "../lib/locationKinds.js";
 
 export default function Branches() {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const { refreshUser } = useAuth();
   const { reloadBranches, activeBranchId, setActiveBranchId } = useBranchContext();
   const { showToast } = useToast();
@@ -128,8 +130,16 @@ export default function Branches() {
 
   const removeBranch = async (b) => {
     const label = branchDisplayName(b, locale);
-    if (!confirm(t("branches.confirmDelete", { name: label }))) return;
-    if (!confirm(t("branches.confirmDeleteAgain", { name: label }))) return;
+    // One dialog: the person types the branch name (either language) to confirm.
+    const typed = await dlg.form({
+      title: t("dlg.deleteBranchTitle", { name: label }),
+      message: [t("branches.confirmDelete", { name: label }), t("dlg.branchStock")],
+      fields: [{ name: "typed", type: "typed", label: t("dlg.typeBranch", { name: label }), match: [label, b.name, b.nameEn] }],
+      confirmLabel: t("common.delete"),
+      danger: true,
+      testId: "dlg-branch-delete",
+    });
+    if (!typed) return;
     try {
       await api(`/api/branches/${b.id}`, { method: "DELETE" });
       if (activeBranchId === b.id) {
@@ -325,6 +335,7 @@ export default function Branches() {
           </form>
         </div>
       ) : null}
+      {dlg.element}
     </div>
   );
 }

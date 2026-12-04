@@ -7,6 +7,7 @@ import { writeAudit } from "../lib/auditLog.js";
 import { assertVersion, requireVersion, versionedUpdate } from "../lib/recordVersion.js";
 import { authMiddleware, requireModule, requireOwner } from "../middleware/auth.js";
 import { ROLES, ROLES_WITHOUT_BRANCH } from "../lib/permissions.js";
+import { tombstoneEmail, userHistory, userOpenWork } from "../lib/userRemoval.js";
 
 const router = Router();
 router.use(authMiddleware);
@@ -50,7 +51,14 @@ const userSelect = {
   branch: { select: { name: true, nameEn: true } },
   createdAt: true,
   version: true,
+  removedAt: true,
+  removedEmail: true,
 };
+
+/** A bilingual error to throw (rendered by the app error handler). */
+function httpError(status, code, ar, en, extra) {
+  return Object.assign(new Error(ar), { status, code, errorAr: ar, errorEn: en, ...(extra ? { extra } : {}) });
+}
 
 function err(res, status, ar, en, extra = {}) {
   return res.status(status).json({ error: ar, errorAr: ar, errorEn: en, ...extra });
@@ -58,13 +66,16 @@ function err(res, status, ar, en, extra = {}) {
 
 router.get("/", async (req, res) => {
   const orgId = req.user.organizationId;
-  const [users, ownerId] = await Promise.all([
+  // fix-ux: removed (archived) accounts are hidden unless ?includeRemoved=1 ("Show removed").
+  const includeRemoved = ["1", "true"].includes(String(req.query.includeRemoved || ""));
+  const [users, ownerId, removedCount] = await Promise.all([
     prisma.user.findMany({
-      where: { organizationId: orgId },
+      where: { organizationId: orgId, ...(includeRemoved ? {} : { removedAt: null }) },
       orderBy: { createdAt: "asc" },
       select: userSelect,
     }),
     findOrganizationOwnerId(prisma, orgId),
+    prisma.user.count({ where: { organizationId: orgId, removedAt: { not: null } } }),
   ]);
   const maxUsers = maxActiveUsers();
   res.json({
@@ -74,6 +85,7 @@ router.get("/", async (req, res) => {
     })),
     maxUsers,
     userCount: users.filter((u) => u.active).length,
+    removedCount,
     ownerId,
   });
 });
@@ -155,6 +167,10 @@ async function loadTarget(req, res) {
     err(res, 403, "لا يمكن تعديل حساب مالك المؤسسة (المشرف الأعلى)", "The owner account cannot be changed here", {
       code: "ORG_OWNER_LOCKED",
     });
+    return null;
+  }
+  if (target.removedAt) {
+    err(res, 409, "تمت إزالة هذا الحساب ولا يمكن تعديله", "This account was removed and can't be changed", { code: "USER_REMOVED" });
     return null;
   }
   return target;
@@ -272,9 +288,120 @@ router.post("/:id/deactivate", (req, res) => setActive(req, res, false));
 router.post("/:id/reactivate", (req, res) => setActive(req, res, true));
 
 /**
- * Staff are never hard-deleted: their sales, refunds and audit rows must keep their author.
- * DELETE is kept for old clients and deactivates the account instead.
+ * fix-ux: why a user can't be deleted at all (self, organisation owner, last active top admin),
+ * or null. The owner check is done by loadTarget.
  */
-router.delete("/:id", (req, res) => setActive(req, res, false));
+async function deleteGuard(db, req, target) {
+  if (target.id === req.user.sub) {
+    return { status: 400, code: "SELF_DELETE", ar: "لا يمكنك حذف حسابك الحالي", en: "You cannot delete your own account" };
+  }
+  if (target.role === "ADMIN" && target.active) {
+    const others = await db.user.count({
+      where: { organizationId: req.user.organizationId, role: "ADMIN", active: true, removedAt: null, id: { not: target.id } },
+    });
+    if (!others) return { status: 409, code: "LAST_ADMIN", ar: "لا يمكن حذف آخر مشرف أعلى نشط", en: "You cannot delete the last active top admin" };
+  }
+  return null;
+}
+
+/** What DELETE would do: real delete (no history) or remove (archive), and what blocks it. */
+router.get("/:id/delete-check", requireOwner, async (req, res) => {
+  const target = await loadTarget(req, res);
+  if (!target) return;
+  const [guard, history, blockers] = await Promise.all([
+    deleteGuard(prisma, req, target),
+    userHistory(prisma, target.id),
+    userOpenWork(prisma, target.id),
+  ]);
+  res.json({
+    id: target.id,
+    name: target.name,
+    nameEn: target.nameEn,
+    email: target.email,
+    version: target.version,
+    mode: history.total ? "remove" : "delete",
+    history,
+    blockers,
+    guard: guard ? { code: guard.code, errorAr: guard.ar, errorEn: guard.en } : null,
+  });
+});
+
+/**
+ * fix-ux: delete a staff account. No history → the row is deleted (with its notification reads).
+ * History → removed for good: archived as described in lib/userRemoval.js. Needs the version
+ * (NFR-13) so an old client that still sends a bare DELETE can't remove anyone by accident.
+ */
+router.delete("/:id", async (req, res) => {
+  const version = requireVersion(req);
+  const target = await loadTarget(req, res);
+  if (!target) return;
+  assertVersion(target, version);
+  const run = (forceRemove) =>
+    prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${target.id} FOR UPDATE`;
+      const row = await tx.user.findUnique({ where: { id: target.id } });
+      if (!row || row.removedAt) throw httpError(409, "USER_REMOVED", "تمت إزالة هذا الحساب ولا يمكن تعديله", "This account was removed and can't be changed");
+      assertVersion(row, version);
+      const guard = await deleteGuard(tx, req, row);
+      if (guard) throw httpError(guard.status, guard.code, guard.ar, guard.en);
+      const blockers = await userOpenWork(tx, row.id);
+      if (blockers.length) {
+        throw httpError(
+          409,
+          "USER_HAS_OPEN_WORK",
+          `لا يمكن حذف ${row.name} الآن: ${blockers.map((b) => b.ar).join("، ")}`,
+          `${row.nameEn || row.name} can't be deleted yet: ${blockers.map((b) => b.en).join("; ")}`,
+          { blockers }
+        );
+      }
+      const history = await userHistory(tx, row.id);
+      const who = { email: row.email, name: row.name, nameEn: row.nameEn, role: row.role, branchId: row.branchId };
+      if (!history.total && !forceRemove) {
+        await tx.notificationRead.deleteMany({ where: { userId: row.id } });
+        await tx.user.delete({ where: { id: row.id } });
+        await writeAudit(
+          { userId: req.user.sub, action: "USER_DELETE", entityType: "User", entityId: row.id, branchId: req.user.branchId || null, summary: `Deleted staff user ${row.email} (no history)`, meta: who },
+          tx
+        );
+        return { mode: "delete", id: row.id };
+      }
+      await tx.user.update({
+        where: { id: row.id },
+        data: {
+          active: false,
+          removedAt: new Date(),
+          removedEmail: row.email,
+          email: tombstoneEmail(row.id),
+          // Not a bcrypt hash: no password can ever match it.
+          passwordHash: "!removed",
+          resetTokenHash: null,
+          resetExpiresAt: null,
+          sessionVersion: { increment: 1 },
+        },
+      });
+      await writeAudit(
+        {
+          userId: req.user.sub,
+          action: "USER_REMOVE",
+          entityType: "User",
+          entityId: row.id,
+          branchId: req.user.branchId || null,
+          summary: `Removed staff user ${row.email} (kept for history: ${history.total} linked records)`,
+          meta: { ...who, history: Object.fromEntries(history.items.map((i) => [i.table, i.count])) },
+        },
+        tx
+      );
+      return { mode: "remove", id: row.id, history };
+    });
+  let out;
+  try {
+    out = await run(false);
+  } catch (e) {
+    // A link the history scan does not know about: keep the row and archive it instead.
+    if (e?.code === "P2003") out = await run(true);
+    else throw e;
+  }
+  res.json(out);
+});
 
 export default router;

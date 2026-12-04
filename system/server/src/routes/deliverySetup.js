@@ -96,13 +96,37 @@ router.patch("/areas/:id", requireModule("delivery", "edit"), async (req, res) =
   res.json(toApi("DeliveryArea", row));
 });
 
-/** Deactivates (never deletes) so past orders keep their area. */
+/** fix-ux: refusal when a delivery area / window is still used (the screen offers Deactivate). */
+function inUse(res, ar, en, usage) {
+  return res.status(409).json({ error: ar, errorAr: ar, errorEn: en, code: "IN_USE", usage });
+}
+
+/**
+ * fix-ux: deletes an area nobody uses. Orders, bookings and delivery jobs that name it keep it:
+ * then the delete is refused with the counts, and the area can be deactivated instead.
+ */
 router.delete("/areas/:id", requireModule("delivery", "delete"), async (req, res) => {
   const existing = await prisma.deliveryArea.findFirst({ where: { id: req.params.id, organizationId: req.user.organizationId } });
   if (!existing) return res.status(404).json({ error: "Area not found" });
-  const row = await prisma.deliveryArea.update({ where: { id: existing.id }, data: { isActive: false } });
-  await writeAudit({ userId: req.user.sub, action: "DELIVERY_AREA_UPDATE", entityType: "DeliveryArea", entityId: row.id, summary: "deactivated" });
-  res.json(toApi("DeliveryArea", row));
+  const [orders, bookings, jobs] = await Promise.all([
+    prisma.sale.count({ where: { deliveryAreaId: existing.id } }),
+    prisma.appointment.count({ where: { areaId: existing.id } }),
+    prisma.dispatchJob.count({ where: { areaId: existing.id } }),
+  ]);
+  const total = orders + bookings + jobs;
+  if (total) {
+    return inUse(
+      res,
+      `منطقة التوصيل مستخدمة في ${total} سجل (طلبات ${orders}، حجوزات ${bookings}، مهام توصيل ${jobs}). عطّلها بدلاً من الحذف.`,
+      `This delivery area is used by ${total} record(s) (orders ${orders}, bookings ${bookings}, delivery jobs ${jobs}). Deactivate it instead.`,
+      { total, orders, bookings, jobs }
+    );
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.deliveryArea.delete({ where: { id: existing.id } });
+    await writeAudit({ userId: req.user.sub, action: "DELIVERY_AREA_DELETE", entityType: "DeliveryArea", entityId: existing.id, summary: `${existing.name} ${fmt(existing.fee)}` }, tx);
+  });
+  res.json({ ok: true, id: existing.id });
 });
 
 router.get("/windows", async (req, res) => {
@@ -133,12 +157,28 @@ router.patch("/windows/:id", requireModule("delivery", "edit"), async (req, res)
   res.json(row);
 });
 
+/** fix-ux: deletes a window nobody uses; orders and stock holds that name it keep it (409 IN_USE). */
 router.delete("/windows/:id", requireModule("delivery", "delete"), async (req, res) => {
   const existing = await prisma.deliveryWindow.findFirst({ where: { id: req.params.id, organizationId: req.user.organizationId } });
   if (!existing) return res.status(404).json({ error: "Window not found" });
-  const row = await prisma.deliveryWindow.update({ where: { id: existing.id }, data: { isActive: false } });
-  await writeAudit({ userId: req.user.sub, action: "DELIVERY_WINDOW_UPDATE", entityType: "DeliveryWindow", entityId: row.id, summary: "deactivated" });
-  res.json(row);
+  const [orders, holds] = await Promise.all([
+    prisma.sale.count({ where: { deliveryWindowId: existing.id } }),
+    prisma.stockHold.count({ where: { windowId: existing.id } }),
+  ]);
+  const total = orders + holds;
+  if (total) {
+    return inUse(
+      res,
+      `فترة التوصيل مستخدمة في ${total} سجل (طلبات ${orders}، حجوزات مخزون ${holds}). عطّلها بدلاً من الحذف.`,
+      `This delivery window is used by ${total} record(s) (orders ${orders}, stock holds ${holds}). Deactivate it instead.`,
+      { total, orders, holds }
+    );
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.deliveryWindow.delete({ where: { id: existing.id } });
+    await writeAudit({ userId: req.user.sub, action: "DELIVERY_WINDOW_DELETE", entityType: "DeliveryWindow", entityId: existing.id, summary: `${existing.label} ${existing.startTime}-${existing.endTime} x${existing.seats}` }, tx);
+  });
+  res.json({ ok: true, id: existing.id });
 });
 
 export default router;

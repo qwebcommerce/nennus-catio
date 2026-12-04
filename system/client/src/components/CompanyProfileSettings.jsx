@@ -4,6 +4,7 @@ import { useI18n } from "../context/LanguageContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { setCompanyProfile } from "../utils/companyProfile.js";
 import { CompanyHeader } from "./docs/CompanyHeader.jsx";
+import useUxDialog from "./useUxDialog.jsx";
 
 /**
  * fix-co: Settings → "Company details on receipts" (docs/testing/company-profile-receipts.md).
@@ -31,6 +32,7 @@ function formOf(p) {
 
 export default function CompanyProfileSettings() {
   const { t } = useI18n();
+  const dlg = useUxDialog();
   const { showToast } = useToast();
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState(formOf(null));
@@ -91,7 +93,7 @@ export default function CompanyProfileSettings() {
   };
 
   const removeLogo = async () => {
-    if (!window.confirm(t("co.logoRemoveConfirm"))) return;
+    if (!(await dlg.ask({ title: t("co.logoRemove"), message: t("co.logoRemoveConfirm"), confirmLabel: t("co.logoRemove"), danger: true, testId: "dlg-logo-remove" }))) return;
     setError("");
     setBusy(true);
     try {
@@ -170,6 +172,7 @@ export default function CompanyProfileSettings() {
           <div className="co-preview co-preview--a4" data-testid="co-preview-a4"><CompanyHeader profile={preview} /></div>
         </figure>
       </div>
+      {dlg.element}
     </section>
   );
 }

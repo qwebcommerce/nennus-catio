@@ -17,6 +17,7 @@ import { normalizeBarcode, sameCode } from "../utils/barcode.js";
 import { useCartStore } from "../store/cartStore.js";
 import { useActiveBranchId, useActiveBranchLabel, useBranchContext } from "../context/BranchContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { usePrintSettings } from "../context/PrintSettingsContext.jsx";
 import { buildReceiptPlainText } from "../utils/receiptText.js";
 import { isUnitPriceAtOrBelowCost } from "../utils/saleCostWarning.js";
@@ -37,6 +38,7 @@ export default function POS() {
   const { classFor } = usePrintSettings();
   const { label: currencyLabel } = useOrgCurrency();
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const branchId = useActiveBranchId();
   const branchName = useActiveBranchLabel(locale);
   const { activeBranch, branches, setActiveBranchId, canChooseBranch } = useBranchContext();
@@ -1052,8 +1054,8 @@ export default function POS() {
               type="button"
               className="btn-touch"
               style={{ marginInlineStart: "auto", background: "var(--surface2)" }}
-              onClick={() => {
-                if (items.length && !window.confirm(t("pos.changeTillConfirm"))) return;
+              onClick={async () => {
+                if (items.length && !(await dlg.ask({ title: t("pos.changeTillLocation"), message: t("pos.changeTillConfirm"), confirmLabel: t("pos.changeTillLocation"), testId: "dlg-pos-till" }))) return;
                 setTillConfirmedId("");
                 try {
                   sessionStorage.removeItem(tillKey);
@@ -1665,6 +1667,7 @@ export default function POS() {
       >
         {drawerSlip ? <DrawerSlip slip={drawerSlip} /> : <InvoicePrint sale={lastSale} branchName={branchName} />}
       </div>
+      {dlg.element}
     </div>
   );
 }

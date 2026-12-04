@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api, editErrorMessage, isStaleEdit } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
 
 const DAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -12,6 +13,7 @@ const rowStyle = { display: "flex", gap: 8, alignItems: "center", flexWrap: "wra
 
 export default function GroomingDesk() {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const DAYS = locale === "en" ? DAYS_EN : DAYS_AR;
   const branchId = useActiveBranchId();
   const [packages, setPackages] = useState([]);
@@ -39,9 +41,15 @@ export default function GroomingDesk() {
     promise
       .then(() => { setMsg(done); return load(); })
       .catch((e) => { setMsg(editErrorMessage(e, t) || e.message); if (isStaleEdit(e)) load().catch(() => {}); });
-  const editPrice = (row) => {
-    const price = window.prompt(`${t("groom.pricePrompt")} — ${locale === "en" ? row.nameEn || row.name : row.name}`, Number(row.price).toFixed(2));
-    if (price == null || price === "") return;
+  const editPrice = async (row) => {
+    const v = await dlg.form({
+      title: t("dlg.priceTitle", { name: locale === "en" ? row.nameEn || row.name : row.name }),
+      fields: [{ name: "price", type: "money", allowZero: true, label: t("groom.pricePrompt"), defaultValue: Number(row.price).toFixed(2) }],
+      confirmLabel: t("common.save"),
+      testId: "dlg-groom-price",
+    });
+    if (!v) return;
+    const price = v.price;
     run(api(`/api/appointments/services/${row.id}`, { method: "PATCH", body: { price: Number(price), version: row.version } }));
   };
   return (
@@ -109,6 +117,7 @@ export default function GroomingDesk() {
           </div>
         ))}
       </form>
+      {dlg.element}
     </div>
   );
 }

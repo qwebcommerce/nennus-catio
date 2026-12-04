@@ -9,6 +9,7 @@ import {
   validateOptionalLabel,
   validateSkuCode,
 } from "../utils/catalogValidate.js";
+import useUxDialog from "../components/useUxDialog.jsx";
 
 function labelOf(row, locale) {
   if (!row) return "";
@@ -21,6 +22,7 @@ export default function Categories() {
   const isManager = canModule("products", "edit");
   const { t, locale } = useI18n();
   const { showToast } = useToast();
+  const dlg = useUxDialog();
   const [tab, setTab] = useState("categories");
   const [categories, setCategories] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
@@ -242,8 +244,8 @@ export default function Categories() {
     }, t("catalog.toastUpdated"));
   };
 
-  const remove = (kind, id) => {
-    if (!confirm(t("catalog.confirmDelete"))) return;
+  const remove = async (kind, id) => {
+    if (!(await dlg.ask({ title: t("dlg.deleteTitle"), message: t("catalog.confirmDelete"), confirmLabel: t("common.delete"), danger: true, testId: "dlg-catalog-delete" }))) return;
     const path =
       kind === "category"
         ? `/api/catalog/categories/${id}`
@@ -598,6 +600,7 @@ export default function Categories() {
           </ul>
         </section>
       ) : null}
+      {dlg.element}
     </div>
   );
 }

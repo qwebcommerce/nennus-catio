@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, editErrorMessage } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
 import { statusLabel } from "../utils/statusLabels.js";
@@ -413,6 +414,7 @@ function OrderEditor({ order, onCancel, onSaved }) {
 
 function OrderDetail({ id, onBack, onEdit }) {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const { canModule } = useAuth();
   const [order, setOrder] = useState(null);
   const [msg, setMsg] = useState("");
@@ -586,8 +588,9 @@ function OrderDetail({ id, onBack, onEdit }) {
               type="button"
               className="btn-touch"
               disabled={busy}
-              onClick={() => {
-                const reason = window.prompt(t("so.cancelReason"));
+              onClick={async () => {
+                // The server requires a reason (REASON_REQUIRED): the dialog asks for it before sending.
+                const reason = await dlg.askText({ title: t("so.cancelOrder"), message: t("dlg.cancelReasonHint"), label: t("so.cancelReason"), maxLength: 300, confirmLabel: t("so.cancelOrder"), cancelLabel: t("dlg.back"), danger: true, testId: "dlg-so-cancel" });
                 if (reason) run(() => api(`/api/sales-orders/${order.id}/cancel`, { method: "POST", body: { version: order.version, reason } }), t("so.cancelledMsg"));
               }}
             >
@@ -746,6 +749,7 @@ function OrderDetail({ id, onBack, onEdit }) {
           ))}
         </section>
       ) : null}
+      {dlg.element}
     </div>
   );
 }

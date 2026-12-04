@@ -6,6 +6,7 @@ import { useI18n } from "../context/LanguageContext.jsx";
 import { formatDate, formatDateTime, qatarYmd } from "../utils/qatarDate.js";
 import { branchDisplayName } from "../utils/displayLabels.js";
 import { FileLink } from "../components/BizShared.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { AssetsScreen, AuditScreen, BankScreen, PartiesScreen, ReportsScreen, StockScreen } from "./AccountingReports.jsx";
 import "./Accounting.css";
 
@@ -206,6 +207,7 @@ function JournalDetail() {
   const lab = useLabel();
   const { user, canModule } = useAuth();
   const navigate = useNavigate();
+  const dlg = useUxDialog();
   const [j, setJ] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -310,7 +312,7 @@ function JournalDetail() {
         {["DRAFT", "REJECTED"].includes(j.status) && (mine || admin) && canModule("accounting", "create") ? (
           <>
             <button type="button" className="btn-touch vr-btn" onClick={() => navigate(`/accounting/journals/${j.id}/edit`)} data-testid="gl-edit">{t("gl.detail.editDraft")}</button>
-            <button type="button" className="btn-touch vr-btn vr-btn--ghost" disabled={busy} onClick={() => window.confirm(t("gl.detail.confirmDelete")) && act("", {}, "", () => navigate("/accounting"))} data-testid="gl-delete">{t("gl.detail.deleteDraft")}</button>
+            <button type="button" className="btn-touch vr-btn vr-btn--ghost" disabled={busy} onClick={async () => (await dlg.ask({ title: t("gl.detail.deleteDraft"), message: t("gl.detail.confirmDelete"), confirmLabel: t("common.delete"), danger: true, testId: "dlg-gl-delete" })) && act("", {}, "", () => navigate("/accounting"))} data-testid="gl-delete">{t("gl.detail.deleteDraft")}</button>
           </>
         ) : null}
         {j.status === "DRAFT" && (mine || admin) && canModule("accounting", "create") ? (
@@ -357,6 +359,7 @@ function JournalDetail() {
           {(j.postingAudit || []).map((a) => <li key={a.id} data-testid="gl-posting-audit"><strong>{t("gl.detail.postingAudit")}</strong> · {a.number} · {fmtQ(a.totalDebit)} / {fmtQ(a.totalCredit)} · {a.lineCount} · {personName(a.user, locale)} · {formatDateTime(a.createdAt, locale)}</li>)}
         </ul>
       </div>
+      {dlg.element}
     </div>
   );
 }
@@ -586,6 +589,7 @@ function AccountForm({ initial, accounts, data, onDone, onCancel }) {
 
 function ChartScreen() {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const lab = useLabel();
   const { canModule } = useAuth();
   const [data, load] = useAccounts();
@@ -627,7 +631,7 @@ function ChartScreen() {
     }
   };
   const remove = async (a) => {
-    if (!window.confirm(t("gl.chart.confirmDelete", { code: a.code }))) return;
+    if (!(await dlg.ask({ title: t("dlg.deleteAccountTitle", { code: a.code }), message: t("gl.chart.confirmDelete", { code: a.code }), confirmLabel: t("common.delete"), danger: true, testId: "dlg-gl-account-delete" }))) return;
     setError("");
     try {
       await api(`/api/accounting/accounts/${a.id}`, { method: "DELETE" });
@@ -670,6 +674,7 @@ function ChartScreen() {
           </li>
         ))}
       </ul>
+      {dlg.element}
     </div>
   );
 }

@@ -1,0 +1,129 @@
+/* fix-ux: in-app dialogs and inline editors (Users, Pet types & delivery, Audit log). */
+.ux-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.55);
+}
+.ux-dialog {
+  width: min(480px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+  box-sizing: border-box;
+}
+.ux-dialog__title { margin: 0; font-size: 18px; }
+.ux-dialog__body { display: grid; gap: 10px; font-size: 14px; line-height: 1.5; }
+.ux-dialog__body p { margin: 0; }
+.ux-dialog__body ul { margin: 0; padding-inline-start: 20px; }
+.ux-dialog__error { color: var(--danger); font-size: 13px; }
+.ux-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.ux-btn { min-height: 44px; min-width: 44px; padding: 0 16px; background: var(--surface2); color: var(--text); }
+.ux-btn--primary { background: var(--accent); color: #fff; }
+.ux-btn--danger { background: var(--danger); color: #fff; }
+.ux-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.ux-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
+.ux-field input, .ux-field select { width: 100%; box-sizing: border-box; min-width: 0; min-height: 44px; }
+.ux-note { color: var(--muted); font-size: 13px; }
+.ux-warn { color: var(--danger); font-size: 13px; }
+
+/* Setup rows (pet types, delivery areas and windows) */
+.ux-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.ux-row__text { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.ux-row__actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ux-row--off { opacity: 0.6; }
+.ux-row-edit {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: end;
+  width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface2));
+  box-sizing: border-box;
+}
+.ux-row-edit__actions { display: flex; gap: 6px; flex-wrap: wrap; grid-column: 1 / -1; }
+.ux-row-edit__error { grid-column: 1 / -1; color: var(--danger); font-size: 13px; }
+
+/* Audit log filters */
+.ux-audit-filters {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: end;
+}
+.ux-audit-filters__actions { display: flex; gap: 8px; flex-wrap: wrap; grid-column: 1 / -1; }
+.ux-audit-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--surface2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .ux-audit-filters { grid-template-columns: 1fr 1fr; }
+  .ux-audit-filters .ux-field--wide { grid-column: 1 / -1; }
+  .ux-row-edit { grid-template-columns: 1fr; }
+}
+/* The audit table keeps readable columns on a phone and scrolls sideways inside its card. */
+.ux-audit-table { min-width: 860px; }
+/* Six columns (the base .audit-table widths were for four and left Record / Summary with no room). */
+.audit-table.ux-audit-table th:nth-child(1), .audit-table.ux-audit-table td:nth-child(1) { width: 15%; }
+.audit-table.ux-audit-table th:nth-child(2), .audit-table.ux-audit-table td:nth-child(2) { width: 19%; }
+.audit-table.ux-audit-table th:nth-child(3), .audit-table.ux-audit-table td:nth-child(3) { width: 13%; }
+.audit-table.ux-audit-table th:nth-child(4), .audit-table.ux-audit-table td:nth-child(4) { width: 12%; }
+.audit-table.ux-audit-table th:nth-child(5), .audit-table.ux-audit-table td:nth-child(5) { width: 15%; }
+.audit-table.ux-audit-table th:nth-child(6), .audit-table.ux-audit-table td:nth-child(6) { width: 26%; }
+
+/* fix-dlg: form dialogs (useUxDialog) — field errors, checkboxes / radios, shop theme. */
+.ux-field > label { font-weight: 600; }
+.ux-field input[aria-invalid="true"] { border-color: var(--danger); }
+.ux-field__error { color: var(--danger); font-size: 13px; }
+.ux-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.ux-check input { width: 22px; height: 22px; margin: 0; flex: 0 0 auto; }
+.ux-radios { border: 0; margin: 0; padding: 0; display: grid; gap: 2px; min-width: 0; }
+.ux-radios legend { padding: 0; margin-bottom: 4px; font-weight: 600; font-size: 13px; }
+.ux-dialog-overlay { z-index: 1000; }
+@media (max-width: 480px) {
+  .ux-dialog-overlay { padding: 10px; align-items: end; }
+  .ux-dialog__actions { flex-direction: column-reverse; }
+  .ux-dialog__actions .ux-btn { width: 100%; }
+}
+
+/* The website (shop) theme: rendered inside .site-public so its colours, fonts and buttons apply. */
+.ux-dialog--shop {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  padding: 22px;
+  box-shadow: 0 20px 50px rgba(11, 35, 59, 0.18);
+  font-family: var(--font-body);
+}
+.ux-dialog--shop .ux-dialog__title { font-family: var(--font-display); font-size: 22px; font-weight: 600; }
+.ux-dialog--shop .ux-dialog__error, .ux-dialog--shop .ux-field__error { color: #b42318; }
+.ux-dialog.ux-dialog--shop .ux-btn { min-height: 44px; font-size: 13px; }
+.ux-dialog.ux-dialog--shop .ux-btn--danger { background: #b42318; border-color: #b42318; color: #fff; }
+.ux-dialog-overlay--shop { background: rgba(11, 35, 59, 0.45); }

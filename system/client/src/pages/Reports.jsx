@@ -16,6 +16,7 @@ import {
 import { api, editErrorMessage, isStaleEdit } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
+import useUxDialog from "../components/useUxDialog.jsx";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
 import { qatarYmd } from "../utils/qatarDate.js";
 // Scrollable, searchable histories (fix-rc).
@@ -45,6 +46,7 @@ const PIE_COLORS = ["#6366f1", "#8b5cf6", "#ec4899", "#f59e0b", "#64748b"];
 
 export default function Reports() {
   const { t, locale } = useI18n();
+  const dlg = useUxDialog();
   const { can } = useAuth();
   const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "charts");
   const branchId = useActiveBranchId();
@@ -193,7 +195,7 @@ export default function Reports() {
   };
 
   const delExpense = async (id) => {
-    if (!window.confirm(t("reports.confirmDeleteExpense"))) return;
+    if (!(await dlg.ask({ title: t("dlg.deleteExpenseTitle"), message: t("reports.confirmDeleteExpense"), confirmLabel: t("common.delete"), danger: true, testId: "dlg-expense-delete" }))) return;
     try {
       await api(`/api/expenses/${id}`, { method: "DELETE" });
       if (editingExpenseId === id) {
@@ -419,6 +421,7 @@ export default function Reports() {
           <ExpenseHistoryPanel onEdit={startEditExpense} onDelete={delExpense} reloadKey={expenseKey} />
         </>
       ) : null}
+      {dlg.element}
     </div>
   );
 }
