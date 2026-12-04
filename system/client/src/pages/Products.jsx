@@ -13,6 +13,7 @@ import { productDisplayName } from "../utils/productName.js";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
 import { ProductImagePreview } from "../components/ProductImagePreview.jsx";
 import { BarcodeLabelPrint } from "../components/BarcodeLabelPrint.jsx";
+import { BarcodeInput } from "../components/BarcodeInput.jsx";
 import { usePrintSettings } from "../context/PrintSettingsContext.jsx";
 // fix-pp: purchase price vs selling prices, margins, average costs.
 import { AverageCosts, MarginBadge, PricingFields } from "../components/ProductPricing.jsx";
@@ -1305,10 +1306,11 @@ function ProductsMain() {
               <label style={fld}>
                 <span>{t("products.barcode")}</span>
                 <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
-                  <input
+                  <BarcodeInput
                     style={{ ...inp, flex: 1, minWidth: 0 }}
                     value={form.barcode}
-                    onChange={(e) => setForm({ ...form, barcode: e.target.value })}
+                    onChange={(v) => setForm((f) => ({ ...f, barcode: v }))}
+                    data-testid="product-barcode"
                   />
                   {!String(form.barcode || "").trim() ? (
                     <button
@@ -1567,7 +1569,7 @@ function ProductsMain() {
                       ) : null}
                       <label style={fldSm}>
                         <span>{t("products.variantBarcode")}</span>
-                        <input style={inp} value={variant.barcode ?? ""} onChange={(e) => setVariant({ barcode: e.target.value })} />
+                        <BarcodeInput style={inp} value={variant.barcode ?? ""} onChange={(v) => setVariant({ barcode: v })} />
                       </label>
                       {form.sellBy !== "WEIGHT" ? (
                         <label style={fldSm}>

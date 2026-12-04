@@ -5,6 +5,7 @@ import { qatarRange } from "../lib/qatarTime.js";
 import { staffAndVehicles } from "../lib/staffPick.js";
 import { unitsFor, cartonSize } from "../lib/stockUnits.js";
 import { hideCostsUnlessAllowed } from "../lib/productCosts.js";
+import { normalizeBarcode } from "../lib/barcodeText.js";
 
 /**
  * Transfer history (records made by POST /api/inventory/transfer), barcode lookup for the
@@ -33,7 +34,7 @@ router.get("/options", async (req, res) => {
 
 /** Scanner / typed code → product and variant (barcode or SKU, exact). */
 router.get("/lookup", async (req, res) => {
-  const code = String(req.query.code || "").trim();
+  const code = normalizeBarcode(req.query.code); // fix-hw: Arabic-Indic digits from the scanner
   const orgId = req.user.organizationId;
   const notFound = () => res.status(404).json({ error: `لا يوجد منتج بهذا الرمز: ${code}`, errorAr: `لا يوجد منتج بهذا الرمز: ${code}`, errorEn: `No product with this code: ${code}`, code: "NOT_FOUND" });
   if (!code) return notFound();

@@ -4,6 +4,8 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
 import { formatDateTime } from "../utils/qatarDate.js";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
+import { scanBeep, useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
+import { sameCode } from "../utils/barcode.js";
 
 const inp = {
   boxSizing: "border-box",
@@ -24,6 +26,31 @@ export default function Purchases() {
   const [supplierId, setSupplierId] = useState("");
   const [products, setProducts] = useState([]);
   const [lines, setLines] = useState([{ productId: "", quantity: "1", unitCost: "" }]);
+  // fix-hw: a scanned product goes into the receiving lines (same product again: quantity + 1); the
+  // scanner's Enter never submits the purchase. Works with the Arabic keyboard layout.
+  const [scanMsg, setScanMsg] = useState("");
+  useBarcodeScanner((code) => {
+    let key = "";
+    for (const p of products) {
+      const v = (p.variants || []).find((x) => x.isActive !== false && (sameCode(x.barcode, code) || sameCode(x.sku, code)));
+      if (v) { key = `${p.id}::${v.id}`; break; }
+      if (!(p.variants || []).length && (sameCode(p.barcode, code) || sameCode(p.sku, code))) { key = p.id; break; }
+    }
+    if (!key) {
+      scanBeep(false);
+      setScanMsg(t("pos.barcodeMiss", { code }));
+      return;
+    }
+    scanBeep(true);
+    setScanMsg("");
+    setLines((prev) => {
+      const same = prev.findIndex((l) => l.productId === key);
+      if (same >= 0) return prev.map((l, i) => (i === same ? { ...l, quantity: String((Number(l.quantity) || 0) + 1) } : l));
+      const empty = prev.findIndex((l) => !l.productId);
+      if (empty >= 0) return prev.map((l, i) => (i === empty ? { ...l, productId: key } : l));
+      return [...prev, { productId: key, quantity: "1", unitCost: "" }];
+    });
+  }, true);
   const [note, setNote] = useState("");
   const [updateProductCost, setUpdateProductCost] = useState(true);
   const [list, setList] = useState([]);
@@ -350,6 +377,7 @@ export default function Purchases() {
           {t("purchases.updateCost")}
         </label>
         <strong>{t("purchases.lines")}</strong>
+        {scanMsg ? <div role="alert" style={{ color: "var(--danger)" }} data-testid="purchase-scan-msg">{scanMsg}</div> : null}
         {lines.map((line, i) => (
           <div key={i} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
             <select

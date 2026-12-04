@@ -48,6 +48,7 @@ import {
 } from "../lib/productCosts.js";
 import { fmt } from "../lib/money.js";
 import { authMiddleware, requireModule } from "../middleware/auth.js";
+import { normalizeBarcode } from "../lib/barcodeText.js";
 import {
   PRODUCT_IMAGE_MAX_BYTES,
   extractProductImageId,
@@ -319,7 +320,7 @@ async function runProductImportFromRows({ orgId, userId, branchId, rows, asDraft
       continue;
     }
     const sku = r.sku != null && String(r.sku).trim() ? String(r.sku).trim() : null;
-    const barcode = r.barcode != null && String(r.barcode).trim() ? String(r.barcode).trim() : null;
+    const barcode = r.barcode != null && normalizeBarcode(r.barcode) ? normalizeBarcode(r.barcode) : null; // fix-hw
     const petType = parsePetType(r.petType);
     const isActive = asDraft ? false : parseYesNo(r.isActive);
     const stockQty = Math.max(0, Math.floor(parseNumber(r.stockQty) ?? 0));
@@ -472,7 +473,7 @@ router.get("/", async (req, res) => {
   else if (!(includeInactive === "1" || includeInactive === "true")) where.isActive = true;
   const ins = isSqlite() ? {} : { mode: "insensitive" };
   if (search) {
-    const q = String(search);
+    const q = normalizeBarcode(search) || String(search); // fix-hw: scanned with the Arabic layout
     where.OR = [
       { name: { contains: q, ...ins } },
       { nameEn: { contains: q, ...ins } },
@@ -1017,7 +1018,7 @@ router.post("/", requireModule("products", "create"), async (req, res) => {
   const catalogCopy = catalogFieldsFromBody(req.body || {});
   if (catalogCopy.error) return res.status(400).json({ error: catalogCopy.error });
 
-  const barcodeTrim = barcode?.trim() || null;
+  const barcodeTrim = barcode != null ? normalizeBarcode(barcode) || null : null; // fix-hw: Arabic-Indic digits → 0-9
   try {
     await assertBarcodeAvailable(prisma, req.user.organizationId, barcodeTrim, null);
   } catch (e) {
@@ -1204,7 +1205,7 @@ router.patch("/:id", requireModule("products", "edit"), async (req, res) => {
     if (catalogCopy.error) return res.status(400).json({ error: catalogCopy.error });
     Object.assign(update, catalogCopy.fields);
   }
-  if (data.barcode !== undefined) update.barcode = data.barcode?.trim() || null;
+  if (data.barcode !== undefined) update.barcode = data.barcode != null ? normalizeBarcode(data.barcode) || null : null; // fix-hw
   if (data.price != null) {
     update.price = formDirhams(data.price, 0);
     if (update.price === undefined) return res.status(400).json(BAD_PRICE);

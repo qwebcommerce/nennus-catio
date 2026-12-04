@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { scanBeep, useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
+import { sameCode } from "../utils/barcode.js";
 import { api, editErrorMessage } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
@@ -56,6 +58,29 @@ export default function PurchaseOrders() {
   useEffect(() => { load().catch((e) => setMsg(e.message)); }, [branchId, sf.payment, sf.delivery, sf.situation]);
 
   const productOf = (id) => products.find((row) => row.id === id);
+  // fix-hw: scanning while receiving finds the open order line and puts the cursor in its
+  // "receive now" quantity (the scan never lands in a quantity box or submits anything).
+  useBarcodeScanner((code) => {
+    for (const order of orders) {
+      if (!["SENT", "PARTIALLY_RECEIVED"].includes(order.status)) continue;
+      for (const line of order.lines || []) {
+        if (line.quantity <= line.quantityReceived) continue;
+        const product = productOf(line.productId);
+        const variant = product?.variants?.find((v) => v.id === line.variantId);
+        const hit = variant ? sameCode(variant.barcode, code) || sameCode(variant.sku, code) : sameCode(product?.barcode, code) || sameCode(product?.sku, code);
+        if (!hit) continue;
+        scanBeep(true);
+        setMsg(`${lineName(line)} · ${line.quantityReceived}/${line.quantity}`);
+        const el = document.querySelector(`[data-receive-line="${CSS.escape(line.id)}"]`);
+        el?.focus();
+        el?.select?.();
+        return;
+      }
+    }
+    scanBeep(false);
+    setMsg(t("pos.barcodeMiss", { code }));
+  }, true);
+
   const lineName = (line) => {
     const product = productOf(line.productId);
     const variant = product?.variants?.find((v) => v.id === line.variantId);
@@ -225,6 +250,7 @@ export default function PurchaseOrders() {
                       step="1"
                       style={{ width: 90, boxSizing: "border-box" }}
                       value={receiveQty(order, line)}
+                      data-receive-line={line.id}
                       onChange={(e) => setReceive((prev) => ({ ...prev, [line.id]: e.target.value }))}
                     />
                   </label>
