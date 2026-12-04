@@ -48,13 +48,36 @@ Branch `fix-ux`. Three owner requests:
 ten days ago and is removed by the owner three days ago → listed under **Show removed**, visible in
 the audit log (`USER_REMOVE`, `HELD_CART_CREATE`). Removed with the rest of the demo.
 
-## Other browser pop-ups still in the app (not changed)
+## No browser pop-ups left (fix-dlg)
 
-`window.prompt`: Appointments (new service name / duration / price; refund amount; move booking),
-Grooming desk (service price), Relocation desk (keep reason; refund amount), Online orders (refund
-amount), Sales orders (cancel reason), B2B (cancel reason ×2). `confirm()`: Users (role change — an
-existing test relies on it), Categories (delete), Branches (delete, asked twice). They work, but should
-move to the same in-app dialog (`components/UxDialog.jsx`) in a later round.
+Every `window.prompt` / `window.confirm` / `confirm()` / `prompt()` / `alert()` in the client is now an
+in-app dialog. `components/UxDialog.jsx` gained a focus trap (Tab / Shift+Tab stay inside), focus
+returns to the button that opened it, and `variant="shop"` draws it in the website theme (rendered
+inside `.site-public`). `components/useUxDialog.jsx` is a promise-based hook on top of it:
+`dlg.ask()` (yes / no), `dlg.askText()` (one text field), `dlg.form()` (several fields: text, money,
+whole number, Qatar date-time, checkbox, radio, "type the name"), with errors shown under each field
+before anything is sent. Strings: `i18n/translationsDlg.js` (Arabic + English). Escape / backdrop /
+Cancel close it; Enter confirms; 44 px buttons and fields; at ≤ 480 px it sits at the bottom with
+full-width stacked buttons; RTL follows the page. Destructive actions use the red button.
+
+| Screen | Dialog |
+|---|---|
+| Settings → company logo | Remove logo (confirm) |
+| Accounting | Delete draft journal; delete account (confirm) |
+| Purchase orders | Cancel order (confirm, "Go back") |
+| Categories, Customers, Products (one and bulk), Reports → expense, Purchases → supplier | Delete (confirm) |
+| Users | Role change (confirm; cancelling reloads the picker as before) |
+| Branches | **One** dialog: type the branch name (Arabic or English) to delete (was two confirms) |
+| Till | Change till location while the cart has items (confirm) |
+| Sales orders, B2B (delivery note, invoice) | Cancel with a reason — required in the dialog because the server requires it (`REASON_REQUIRED`) |
+| Relocation desk | Refund amount (> 0, ≤ refundable, 2 decimals, maximum shown); cancelling a paid request is **one** dialog: "refund in full" or "keep the payment" + reason (the server requires the reason) |
+| Website orders | Refund: **one** dialog with the amount (same checks) and a "return the goods to stock" box (not offered on a cancelled order; unticked by default) |
+| Appointments | New service: **one** form (name, minutes 10–360 as the server clamps, price ≥ 0 with 2 decimals); refund amount; move booking with a date-time field in Qatar time (`toQatarInput` / `fromQatarInput`) |
+| Grooming desk | Package price (≥ 0, 2 decimals) |
+| Website: my order / my booking | Cancel (confirm) in the website theme |
+
+API calls, bodies and versions are unchanged (amounts are still sent as numbers, the restock flag as
+before, reasons as typed). No server change.
 
 ## Tests
 
@@ -82,3 +105,14 @@ move to the same in-app dialog (`components/UxDialog.jsx`) in a later round.
 Results and the regression run are in the change report.
 
 Screenshots: `SCRATCH/tests/fix-ux/shots/`.
+
+`SCRATCH/tests/fix-dlg/dlg/` (fresh seeded DB + demo data, server on 4970):
+
+- `ui-test.cjs` — every converted dialog: confirm, Cancel / Escape (nothing sent), inline validation
+  (nothing sent), the API call, its body and its effect in the DB; role=dialog / aria-modal / title,
+  focus inside, Tab trap, focus return, Enter confirms; 1280 EN, 390 AR and 1024 touch layouts (fits,
+  no sideways scroll, 44 px, direction); the website dialog in the shop theme. Any browser pop-up fails.
+- `guard-test.cjs` — fails if `window.prompt|window.confirm|window.alert|confirm(|prompt(|alert(`
+  appears in `client/src` or in the built `client/dist` (and if the build is older than the source).
+
+Screenshots: `SCRATCH/tests/fix-dlg/shots/dlg-*.png`.
