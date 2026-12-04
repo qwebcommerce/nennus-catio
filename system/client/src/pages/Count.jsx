@@ -5,6 +5,8 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
 import { productDisplayName } from "../utils/productName.js";
+import { scanBeep, useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
+import { normalizeBarcode, sameCode } from "../utils/barcode.js";
 
 const inp = {
   padding: 10,
@@ -51,6 +53,29 @@ export default function Count() {
       .catch(() => setProducts([]));
   }, [branchId]);
 
+  // fix-hw: a scan shows that item's row and puts the cursor in its counted quantity (the scanner's
+  // Enter never submits the count). Arabic keyboard layout / Arabic-Indic digits are handled.
+  const onScan = (code) => {
+    const hit = products.find((r) => {
+      const v = r.variantId ? (r.product?.variants || []).find((x) => x.id === r.variantId) : null;
+      return v ? sameCode(v.barcode, code) || sameCode(v.sku, code) : sameCode(r.product?.barcode, code) || sameCode(r.product?.sku, code);
+    });
+    if (!hit) {
+      scanBeep(false);
+      setMsg(t("pos.barcodeMiss", { code }));
+      return;
+    }
+    scanBeep(true);
+    setMsg("");
+    setFilter(code);
+    setTimeout(() => {
+      const el = document.querySelector(`[data-count-key="${CSS.escape(hit.key)}"]`);
+      el?.focus();
+      el?.select?.();
+    }, 50);
+  };
+  useBarcodeScanner(onScan, true);
+
   const submit = async (e) => {
     e.preventDefault();
     setMsg("");
@@ -95,6 +120,9 @@ export default function Count() {
           type="search"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.preventDefault(); // searching never submits the count
+          }}
           placeholder={t("products.searchPlaceholder")}
           aria-label={t("products.searchPlaceholder")}
           style={{ ...inp, width: "100%", boxSizing: "border-box", marginBottom: 10 }}
@@ -109,9 +137,10 @@ export default function Count() {
             </thead>
             <tbody>
               {products.filter((p) => {
-                const needle = filter.trim().toLowerCase();
+                const needle = normalizeBarcode(filter).toLowerCase();
                 if (!needle) return true;
-                const hay = [p.product?.name, p.product?.nameEn, p.product?.sku, p.product?.barcode, p.label].filter(Boolean).join(" ").toLowerCase();
+                const v = p.variantId ? (p.product?.variants || []).find((x) => x.id === p.variantId) : null;
+                const hay = [p.product?.name, p.product?.nameEn, p.product?.sku, p.product?.barcode, p.label, v?.barcode, v?.sku].filter(Boolean).join(" ").toLowerCase();
                 return hay.includes(needle);
               }).map((p) => (
                 <tr key={p.key}>
@@ -126,6 +155,8 @@ export default function Count() {
                       step={1}
                       aria-label={`${productDisplayName(p.product, locale)}${p.label ? ` — ${p.label}` : ""}`}
                       value={counts[p.key] ?? "0"}
+                      data-count-key={p.key}
+                      inputMode="numeric"
                       onChange={(e) => setCounts({ ...counts, [p.key]: e.target.value })}
                       style={{ ...inp, width: 100 }}
                     />

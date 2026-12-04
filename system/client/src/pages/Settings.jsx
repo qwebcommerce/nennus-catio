@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useI18n } from "../context/LanguageContext.jsx";
 import { useTheme } from "../context/ThemeContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -277,6 +278,13 @@ export default function Settings() {
 
       {/* fix-co: company details + logo printed on every receipt (Settings → edit). */}
       {canModule("settings", "edit") ? <CompanyProfileSettings /> : null}
+
+      {/* fix-hw: receipt printer, cash drawer and scanner test page */}
+      {isManager ? (
+        <Link to="/settings/devices" className="card settings-devices-link" data-testid="settings-devices-link">
+          {t("hw.devices.link")}
+        </Link>
+      ) : null}
 
       <section className="settings-print" aria-label={t("nav.printSettings")}>
         <PrintSettings />

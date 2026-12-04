@@ -1,4 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
+import { scanBeep, useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
+import { normalizeBarcode, sameCode } from "../utils/barcode.js";
 
 /**
  * Lines for a transfer or a van return: a scan field (a USB / Bluetooth scanner types the code
@@ -63,14 +65,14 @@ export function conversionText(line, product, variant, t) {
 
 /** Local barcode / SKU match in a product list (product or variant). */
 export function matchCode(products, code) {
-  const c = String(code || "").trim();
+  const c = normalizeBarcode(code); // fix-hw: Arabic-Indic digits, any letter case
   if (!c) return null;
   for (const p of products) {
     for (const v of p.variants || []) {
-      if (v.barcode === c || v.sku === c) return { productId: p.id, variantId: v.id };
+      if (sameCode(v.barcode, c) || sameCode(v.sku, c)) return { productId: p.id, variantId: v.id };
     }
   }
-  const p = products.find((x) => x.barcode === c || x.sku === c);
+  const p = products.find((x) => sameCode(x.barcode, c) || sameCode(x.sku, c));
   return p ? { productId: p.id, variantId: null } : null;
 }
 
@@ -177,9 +179,18 @@ export default function StockLineEditor({
   const onScan = async (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
-    const code = scan.trim();
+    const code = normalizeBarcode(scan);
     if (!code) return;
     setScan("");
+    await lookupCode(code);
+  };
+  // fix-hw: a USB scanner works anywhere on the screen (scan box focused or not, Arabic layout too).
+  useBarcodeScanner((code) => {
+    setScan("");
+    lookupCode(code);
+  }, true);
+
+  const lookupCode = async (code) => {
     let hit = matchCode(products, code);
     if (!hit && remoteLookup) {
       try {
@@ -189,8 +200,10 @@ export default function StockLineEditor({
       }
     }
     if (!hit || !addItem(hit.productId, hit.variantId)) {
+      scanBeep(false);
       onMessage?.(t("transfer.scanMiss", { code }));
     } else {
+      scanBeep(true);
       const p = byId.get(hit.productId);
       onMessage?.(t("transfer.scanAdded", { name: `${productName(p, locale)}${hit.variantId ? ` · ${variantName((p.variants || []).find((v) => v.id === hit.variantId), locale)}` : ""}` }));
     }

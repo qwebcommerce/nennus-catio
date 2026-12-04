@@ -106,6 +106,7 @@ export function PosCartPanel({ lines, onChangeQty, onRemove, total, canGiveFree 
                     <input
                       className="pos-qty__input"
                       type="number"
+                      inputMode="decimal"
                       min={weight ? 0.001 : 1}
                       step={weight ? 0.001 : 1}
                       max={weight ? (line.maxStock ?? 0) / 1000 : line.maxStock}
