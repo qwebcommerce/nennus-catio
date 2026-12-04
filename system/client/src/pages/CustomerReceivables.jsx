@@ -15,6 +15,7 @@ import { branchDisplayName } from "../utils/displayLabels.js";
 import { InvoicePrint } from "../components/InvoicePrint.jsx";
 import { PaymentReceiptPrint } from "../components/PaymentReceiptPrint.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
+import { printDocument } from "../utils/printDocument.js";
 
 function paymentLabel(t, method) {
   const m = String(method || "").toUpperCase();
@@ -81,10 +82,10 @@ function CustomerReceivablesMain() {
         const saleId = String(row.id).replace(/^sale:/, "");
         const sale = await api(`/api/sales/${encodeURIComponent(saleId)}`);
         setPrintSale(sale);
-        setTimeout(() => window.print(), 200);
+        printDocument({ delayMs: 200 });
       } else {
         setPrintCollection(row);
-        setTimeout(() => window.print(), 200);
+        printDocument({ delayMs: 200 });
       }
     } catch (e) {
       showToast(e.message || t("accounts.printFailed"), "error");

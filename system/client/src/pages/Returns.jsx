@@ -7,6 +7,8 @@ import { formatDateTime } from "../utils/qatarDate.js";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
 import { statusLabel } from "../utils/statusLabels.js";
 import { productDisplayName } from "../utils/productName.js";
+import { SimpleReceipt } from "../components/docs/SimpleReceipt.jsx";
+import { branchDisplayName } from "../utils/displayLabels.js";
 
 const inp = {
   boxSizing: "border-box",
@@ -33,6 +35,8 @@ export default function Returns() {
   const [sale, setSale] = useState(null);
   const [list, setList] = useState([]);
   const [msg, setMsg] = useState("");
+  // fix-co: printable refund receipt (company header + logo)
+  const [printRefund, setPrintRefund] = useState(null);
 
   useEffect(() => {
     const st = location.state;
@@ -268,6 +272,30 @@ export default function Returns() {
         {msg ? <div style={{ color: "var(--muted)" }}>{msg}</div> : null}
       </form>
 
+      {printRefund ? (
+        <SimpleReceipt
+          docKey="refund-receipt"
+          title={t("co.refundReceipt")}
+          reference={`RF-${String(printRefund.id).slice(-8).toUpperCase()}`}
+          date={printRefund.createdAt}
+          facts={[
+            [t("co.date"), formatDateTime(printRefund.createdAt, locale)],
+            printRefund.sale ? [t("co.sale"), printRefund.sale.invoiceNumber || String(printRefund.sale.id).slice(0, 8)] : null,
+            printRefund.method ? [t("co.method"), statusLabel("payment", printRefund.method, locale)] : null,
+            printRefund.branch ? [t("co.location"), branchDisplayName(printRefund.branch, locale)] : null,
+            printRefund.user ? [t("co.by"), (locale === "en" && printRefund.user.nameEn) || printRefund.user.name] : null,
+          ]}
+          lines={(printRefund.items || []).map((it) => ({
+            name: productDisplayName(it.product, locale),
+            qty: it.product?.sellBy === "WEIGHT" ? `${(Number(it.quantity) / 1000).toFixed(3)} kg` : it.quantity,
+            amount: it.subtotal,
+          }))}
+          total={printRefund.total}
+          note={printRefund.note || ""}
+          onClose={() => setPrintRefund(null)}
+        />
+      ) : null}
+
       <div className="card" style={{ overflowX: "auto" }}>
         <strong>{t("returns.recent")}</strong>
         {!online ? (
@@ -280,6 +308,7 @@ export default function Returns() {
               <th style={th}>{t("returns.colTotal")}</th>
               <th style={th}>{t("returns.colSale")}</th>
               <th style={th}>{t("returns.colItems")}</th>
+              <th style={th} aria-label={t("co.print")} />
             </tr>
           </thead>
           <tbody>
@@ -292,6 +321,9 @@ export default function Returns() {
                 <td style={td}>{r.saleId ? r.saleId.slice(0, 8) + "…" : "—"}</td>
                 <td style={td}>
                   {r.items?.map((it) => `${it.product?.name || "?"} ×${it.quantity}`).join("، ")}
+                </td>
+                <td style={td}>
+                  <button type="button" className="btn-touch" data-testid="refund-print" onClick={() => setPrintRefund(r)}>{t("co.print")}</button>
                 </td>
               </tr>
             ))}

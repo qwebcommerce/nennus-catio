@@ -8,6 +8,7 @@ import PrintSettings from "./PrintSettings.jsx";
 import { LanguageSwitcher } from "../components/LanguageSwitcher.jsx";
 import { useBranchContext } from "../context/BranchContext.jsx";
 import LocationsSettings from "../components/LocationsSettings.jsx";
+import CompanyProfileSettings from "../components/CompanyProfileSettings.jsx";
 
 const NOTIF_PREF_KEY = "pos-notifications-enabled";
 
@@ -38,7 +39,7 @@ function SettingRow({ label, hint, control }) {
 export default function Settings() {
   const { t, locale } = useI18n();
   const { theme, toggleTheme } = useTheme();
-  const { isAdmin, isManager, isOrgOwner } = useAuth();
+  const { isAdmin, isManager, isOrgOwner, canModule } = useAuth();
   const { showToast } = useToast();
   const [notifEnabled, setNotifEnabled] = useState(readNotifPref);
   const [notifPermission, setNotifPermission] = useState(() =>
@@ -273,6 +274,9 @@ export default function Settings() {
 
       {/* fix-ra: location names (Arabic / English) and the main location — owner only. */}
       {isOrgOwner ? <LocationsSettings /> : null}
+
+      {/* fix-co: company details + logo printed on every receipt (Settings → edit). */}
+      {canModule("settings", "edit") ? <CompanyProfileSettings /> : null}
 
       <section className="settings-print" aria-label={t("nav.printSettings")}>
         <PrintSettings />

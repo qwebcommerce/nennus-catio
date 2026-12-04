@@ -14,6 +14,7 @@ import { ConfirmBadge } from "../components/PaymentConfirmShared.jsx";
 // fix-rg: payment + delivery status pair, receipts and delivery notes
 import { DocHeader, StatusFilters, StatusPair, statusQuery, usePrintOnly } from "../components/docs/DocShared.jsx";
 import { SoDeliveryNote, SoPaymentReceipt } from "../components/docs/SalesDocs.jsx";
+import { printDocument } from "../utils/printDocument.js";
 
 const PAY_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "FAWRAN", "PAYMENT_LINK"];
 const STATUSES = ["DRAFT", "CONFIRMED", "PARTLY_DELIVERED", "DELIVERED", "COMPLETED", "CANCELLED"];
@@ -544,7 +545,7 @@ function OrderDetail({ id, onBack, onEdit }) {
       <div className="biz-actions">
         <button type="button" className="btn-touch" onClick={onBack}>← {t("so.back")}</button>
         <button type="button" className="btn-touch" onClick={() => setPrintView((v) => !v)}>{printView ? t("so.closeInvoice") : t("so.viewInvoice")}</button>
-        {printView ? <button type="button" className="btn-touch" onClick={() => window.print()}>{t("so.print")}</button> : null}
+        {printView ? <button type="button" className="btn-touch" onClick={() => printDocument()}>{t("so.print")}</button> : null}
       </div>
       {printView ? doc : null}
       {docView?.receipt ? <SoPaymentReceipt key={docView.receipt} orderId={order.id} paymentId={docView.receipt} onClose={() => setDocView(null)} /> : null}

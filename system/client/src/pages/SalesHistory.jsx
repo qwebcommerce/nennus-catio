@@ -10,6 +10,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { buildReceiptPlainText } from "../utils/receiptText.js";
 import { apiErrorMessage } from "../utils/apiError.js";
 import { formatDateTime } from "../utils/qatarDate.js";
+import { printDocument } from "../utils/printDocument.js";
 
 const inp = {
   padding: 12,
@@ -94,7 +95,7 @@ export default function SalesHistory() {
     try {
       const sale = await api(`/api/sales/${encodeURIComponent(saleId)}`);
       setPrintSale(sale);
-      setTimeout(() => window.print(), 200);
+      printDocument({ delayMs: 200 });
     } catch (e) {
       setMsg(e.message || t("sales.printFailed"));
     } finally {

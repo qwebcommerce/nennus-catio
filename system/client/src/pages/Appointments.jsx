@@ -15,6 +15,7 @@ const NEXT = {
 const MOVABLE = ["PENDING_PAYMENT", "BOOKED", "CONFIRMED"];
 import { statusLabel } from "../utils/statusLabels.js";
 import { riyals, toDirhams } from "../utils/money.js";
+import { SimpleReceipt } from "../components/docs/SimpleReceipt.jsx";
 
 const inp = {
   padding: 12,
@@ -38,6 +39,8 @@ export default function Appointments() {
   const [list, setList] = useState([]);
   const [day, setDay] = useState(qatarToday());
   const [msg, setMsg] = useState("");
+  // fix-co: printable booking receipt (company header + logo)
+  const [printBooking, setPrintBooking] = useState(null);
   const [form, setForm] = useState(() => {
     const start = new Date();
     start.setMinutes(start.getMinutes() + 60);
@@ -327,6 +330,24 @@ export default function Appointments() {
             {t("appointments.refresh")}
           </button>
         </div>
+        {printBooking ? (
+          <SimpleReceipt
+            docKey="booking-receipt"
+            title={t("co.bookingReceipt")}
+            reference={printBooking.reference || String(printBooking.id).slice(-8).toUpperCase()}
+            date={printBooking.startAt}
+            facts={[
+              [t("co.time"), `${qatarTime(printBooking.startAt, locale)} - ${qatarTime(printBooking.endAt, locale)}`],
+              [t("co.customer"), `${printBooking.customer?.name || t("appointments.walkIn")}${printBooking.customer?.phone ? ` · ${printBooking.customer.phone}` : ""}`],
+              printBooking.petName ? [t("co.pet"), printBooking.petName] : null,
+              [t("co.status"), statusLabel("booking", printBooking.status, locale)],
+              [t("co.paid"), `${Number(printBooking.amountPaid || 0).toFixed(2)} ${t("common.currency")}`],
+            ]}
+            lines={[{ name: (locale === "en" ? printBooking.service?.nameEn || printBooking.service?.name : printBooking.service?.name) || "—", qty: 1, amount: printBooking.amount }]}
+            total={printBooking.amount}
+            onClose={() => setPrintBooking(null)}
+          />
+        ) : null}
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
@@ -371,6 +392,7 @@ export default function Appointments() {
                   </td>
                   <td style={td}>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <button className="btn-touch" type="button" data-testid="booking-print" onClick={() => setPrintBooking(a)}>{t("co.print")}</button>
                       {(NEXT[a.status] || []).includes("IN_PROGRESS") ? (
                         <button className="btn-touch" type="button" onClick={() => setStatus(a, "IN_PROGRESS")}>
                           {t("shop.inProgress")}
