@@ -23,7 +23,7 @@ export const hwEntries = [
   ["hw.printer.paperHint", "حراري 80 مم للطابعة الحالية (عرض الطباعة 72 مم). يُحفظ في هذا المتصفح.", "Thermal 80 mm for the shop printer (72 mm printable). Saved in this browser."],
   ["hw.printer.testEn", "طباعة إيصال تجريبي (إنجليزي)", "Print test receipt (English)"],
   ["hw.printer.testAr", "طباعة إيصال تجريبي (عربي)", "Print test receipt (Arabic)"],
-  ["hw.printer.kiosk", "طباعة صامتة: شغّل Chrome أو Edge بالخيار ‎--kiosk-printing‎ فتذهب الإيصالات مباشرة للطابعة الافتراضية بدون نافذة الطباعة.", "Silent printing: start Chrome or Edge with --kiosk-printing and receipts go straight to the default printer without the print dialog."],
+  ["hw.printer.kiosk", "طباعة صامتة: شغّل Chrome أو Edge بالخيار ‎\u2066--kiosk-printing\u2069‎ فتذهب الإيصالات مباشرة للطابعة الافتراضية بدون نافذة الطباعة.", "Silent printing: start Chrome or Edge with --kiosk-printing and receipts go straight to the default printer without the print dialog."],
   ["hw.printer.lastPage", "آخر صفحة مطبوعة", "Last printed page"],
   ["hw.test.title", "إيصال تجريبي", "Test receipt"],
   ["hw.test.line", "سطر طويل للتأكد من عدم قص النص على الحواف: 1234567890 ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz", "A long line to check that nothing is cut off at the edges: 1234567890 ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz"],
@@ -62,7 +62,7 @@ export const hwEntries = [
   ["hw.check.3", "تفعيل «القص في نهاية المستند» (Cut at end of document / Paper cut).", "Enable \"cut at end of document\" (Paper cut)."],
   ["hw.check.4", "تفعيل «فتح درج النقد» (عادةً: Cash Drawer → Open before/after printing) — الدرج #1.", "Enable \"open cash drawer\" (typically: Cash Drawer → open before/after printing) — drawer #1."],
   ["hw.check.5", "وصل كابل الدرج (RJ11) بمنفذ DK في الطابعة.", "Plug the drawer's RJ11 cable into the printer's DK port."],
-  ["hw.check.6", "اختصار Chrome/Edge مع ‎--kiosk-printing‎ (بدون نافذة طباعة) وتثبيت التطبيق.", "Chrome/Edge shortcut with --kiosk-printing (no print dialog) and install the app."],
+  ["hw.check.6", "اختصار Chrome/Edge مع ‎\u2066--kiosk-printing\u2069‎ (بدون نافذة طباعة) وتثبيت التطبيق.", "Chrome/Edge shortcut with --kiosk-printing (no print dialog) and install the app."],
   ["hw.check.7", "تكبير الشاشة في ويندوز 100–125%.", "Windows display scale 100–125%."],
   ["hw.check.8", "القارئ: وصل USB، لاحقة Enter (الافتراضي). جرّبه في المربع أعلاه بلوحة المفاتيح العربية والإنجليزية.", "Scanner: plug in USB, suffix Enter (default). Try it in the box above with the Arabic and the English keyboard."],
 ];

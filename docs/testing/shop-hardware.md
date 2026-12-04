@@ -49,6 +49,11 @@ immutable, so demo load → remove could not restore it.
   print-mode checks + PDF; cashier denied.
 - Count, product form, purchases, transfer scans (Arabic layout too), no form submits.
 
+Result: **150 / 150**. Full regression on the branch (each suite on a fresh DB): co API 89/89, co UI
+286/286, business day 323/323, rd 164 + 104, ra 202 + 131, so 150 + 116, vr 125 + 76, rb 155 + 106,
+rc 213 + 129, re 165 + 109, rg 105 + 255, menu 64 + 186, pp 156 + 214, gl2 195 + 179, demo
+load → remove identical (117 tables, 41/41), gl1 169 + 102 + backfill 43 — all passing, no test changed.
+
 Screenshots / PDFs: `SCRATCH/tests/fix-hw/shots-hw/` — `receipt-sale-80mm-en|ar.png/.pdf`,
 `receipt-test-80mm-en|ar`, `receipt-reprint-80mm-en`, `receipt-long-58mm-en`, `till-1366x768.png`,
 `till-1366x768-125.png`, `devices-en|ar.png`.
