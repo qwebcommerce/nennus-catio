@@ -192,6 +192,9 @@ const EXACT = [
   ["سعر غير صالح", "Enter a valid price (at most 2 decimals)"],
   ["الاسمان بالإنجليزية والعربية مطلوبان", "English and Arabic names are required"],
   ["تكلفة غير صالحة", "Invalid cost (at most 2 decimals)"],
+  // fix-pp: Excel import purchase / wholesale price cells
+  ["سعر شراء غير صالح", "Enter a valid purchase price (at most 2 decimals)"],
+  ["سعر جملة غير صالح", "Enter a valid wholesale price (at most 2 decimals)"],
   ["باركود مكرر", "Duplicate barcode"],
   ["تعارض SKU أو بيانات فريدة", "SKU or another unique value is already used"],
   ["خطأ حفظ", "Could not save this row"],

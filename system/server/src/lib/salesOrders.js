@@ -65,8 +65,9 @@ export function todayDate() {
 /**
  * Lines from the request, checked and priced. `rights`: { editPrice, giveFree } (module rights).
  * `previous`: lines already saved on the order (a saved price override can be kept by anyone).
+ * `wholesale` (B2B delivery notes): products with a wholesale price are listed at it.
  */
-export async function prepareLines(db, orgId, input, rights, previous = []) {
+export async function prepareLines(db, orgId, input, rights, previous = [], { wholesale = false } = {}) {
   if (!Array.isArray(input) || !input.length) throw fail(400, "SO_LINES_REQUIRED", "أضف سطراً واحداً على الأقل", "Add at least one line");
   if (input.length > 200) throw fail(400, "SO_TOO_MANY_LINES", "عدد الأسطر كبير جداً", "Too many lines");
   const out = [];
@@ -88,7 +89,8 @@ export async function prepareLines(db, orgId, input, rights, previous = []) {
     if (!Number.isFinite(qtyRaw) || !Number.isInteger(quantity) || quantity < 1) {
       throw fail(400, "SO_QUANTITY_INVALID", "كمية غير صالحة (عدد صحيح أكبر من صفر، أو غرامات للوزن)", "Enter a whole quantity above zero (grams for weight goods)");
     }
-    const listPrice = variant ? d(variant.price) : d(product.price);
+    // fix-pp: B2B delivery notes (wholesale) list a product at its wholesale price when it has one.
+    const listPrice = variant ? d(variant.price) : wholesale && product.wholesalePrice != null ? d(product.wholesalePrice) : d(product.price);
     let unitPrice = listPrice;
     if (raw?.unitPrice != null && String(raw.unitPrice).trim() !== "") {
       const asked = toDirhams(raw.unitPrice);

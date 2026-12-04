@@ -35,6 +35,18 @@ import {
   uploadObject,
 } from "../lib/storage.js";
 import { setStockCount } from "../lib/stockLedger.js";
+// fix-pp: purchase prices, margins, who sees costs (docs/testing/product-pricing.md).
+import {
+  averageCosts,
+  canEditCosts,
+  canSeeCosts,
+  fillEmptyUnitCosts,
+  hideCostsUnlessAllowed,
+  postCostFill,
+  pricingSummary,
+  settleLedgerBeforeFill,
+} from "../lib/productCosts.js";
+import { fmt } from "../lib/money.js";
 import { authMiddleware, requireModule } from "../middleware/auth.js";
 import {
   PRODUCT_IMAGE_MAX_BYTES,
@@ -45,6 +57,8 @@ import {
 const router = Router();
 router.use(authMiddleware);
 router.use(requireModule("products", "view"));
+// fix-pp: staff without Costs → view never get purchase prices, unit costs or margins.
+router.use(hideCostsUnlessAllowed);
 
 const uploadExcel = multer({
   storage: multer.memoryStorage(),
@@ -263,11 +277,14 @@ async function resolveCatalogFromExcel(orgId, { categoryName, subcategoryName, s
 }
 
 /** Shared Excel / confirmed-row product upsert + inventory sync. */
-async function runProductImportFromRows({ orgId, userId, branchId, rows, asDraft = false }) {
+async function runProductImportFromRows({ orgId, userId, branchId, rows, asDraft = false, editCosts = false }) {
   const errors = [];
   let created = 0;
   let updated = 0;
   const touchedProductIds = new Set();
+  // fix-pp: stock values gained by filling empty unit costs (posted to the ledger at the end).
+  const fills = [];
+  if (editCosts) await settleLedgerBeforeFill(orgId);
 
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i] || {};
@@ -287,9 +304,18 @@ async function runProductImportFromRows({ orgId, userId, branchId, rows, asDraft
       continue;
     }
 
-    const costRaw = parseMoneyCell(r.cost);
-    if (costRaw === null && r.cost != null && String(r.cost).trim() !== "") {
-      errors.push({ row: rowNum, message: "تكلفة غير صالحة" });
+    // fix-pp: purchase price ("Purchase price" / old "Cost" column) only from staff allowed to set
+    // costs; an empty cell keeps the product's purchase price as it is.
+    const costCell = editCosts && r.cost != null && String(r.cost).trim() !== "";
+    const costRaw = costCell ? parseMoneyCell(r.cost) : null;
+    if (costCell && costRaw === null) {
+      errors.push({ row: rowNum, message: "سعر شراء غير صالح" });
+      continue;
+    }
+    const wholesaleCell = r.wholesalePrice != null && String(r.wholesalePrice).trim() !== "";
+    const wholesaleRaw = wholesaleCell ? parseMoneyCell(r.wholesalePrice) : null;
+    if (wholesaleCell && wholesaleRaw === null) {
+      errors.push({ row: rowNum, message: "سعر جملة غير صالح" });
       continue;
     }
     const sku = r.sku != null && String(r.sku).trim() ? String(r.sku).trim() : null;
@@ -334,7 +360,8 @@ async function runProductImportFromRows({ orgId, userId, branchId, rows, asDraft
       sku: catalog.sku,
       barcode,
       price: priceNum,
-      cost: costRaw,
+      ...(costCell ? { cost: costRaw } : {}),
+      ...(wholesaleCell ? { wholesalePrice: wholesaleRaw } : {}),
       petType,
       category: catalog.category,
       categoryId: catalog.categoryId,
@@ -411,6 +438,10 @@ async function runProductImportFromRows({ orgId, userId, branchId, rows, asDraft
             where: { productId_branchId: { productId, branchId } },
             data: { minStockLevel: minStock },
           });
+          // fix-pp: a purchase price fills locations that hold stock without a cost (never an average).
+          if (costCell && (!existing || existing.cost !== costRaw)) {
+            for (const f of await fillEmptyUnitCosts(tx, { productId, cost: costRaw })) fills.push({ ...f, productId });
+          }
         });
       }
       touchedProductIds.add(productId);
@@ -423,6 +454,7 @@ async function runProductImportFromRows({ orgId, userId, branchId, rows, asDraft
     }
   }
 
+  if (fills.length) await postCostFill(orgId, { userId, refId: "IMPORT", fills, label: "(Excel import)" });
   return { created, updated, errors, touchedProductIds };
 }
 
@@ -468,6 +500,51 @@ router.get("/", async (req, res) => {
   };
   const orderBy = { createdAt: "desc" };
 
+  // fix-pp: pricing summary per row (purchase price, margin, "no purchase price"), and for staff who
+  // see costs: ?cost=missing|below filters and ?sort=margin|-margin (lowest / highest margin first).
+  const seeCosts = await canSeeCosts(req);
+  const costFilter = seeCosts ? String(req.query.cost || "").toLowerCase() : "";
+  const sortKey = seeCosts ? String(req.query.sort || "").toLowerCase() : "";
+  const withSummary = (p) => {
+    const sum = pricingSummary(p);
+    return {
+      ...withResolvedImageUrl(p),
+      costSummary: {
+        ...sum,
+        costMin: sum.costMin != null ? fmt(sum.costMin) : null,
+        costMax: sum.costMax != null ? fmt(sum.costMax) : null,
+      },
+    };
+  };
+  if (costFilter === "missing" || costFilter === "below" || sortKey === "margin" || sortKey === "-margin") {
+    const all = await prisma.product.findMany({
+      where,
+      orderBy,
+      select: { id: true, price: true, wholesalePrice: true, cost: true, variants: { select: { id: true, price: true, cost: true, isActive: true } } },
+    });
+    let rows = all.map((p) => ({ id: p.id, sum: pricingSummary(p) }));
+    if (costFilter === "missing") rows = rows.filter((r) => r.sum.missingCost);
+    if (costFilter === "below") rows = rows.filter((r) => r.sum.belowCost);
+    if (sortKey === "margin" || sortKey === "-margin") {
+      const dir = sortKey === "margin" ? 1 : -1;
+      // Products without a margin (no purchase price) go last either way; ties keep the newest first.
+      rows = rows
+        .map((r, i) => ({ ...r, i }))
+        .sort((a, b) => {
+          const am = a.sum.marginPct;
+          const bm = b.sum.marginPct;
+          if (am == null || bm == null) return am == null && bm == null ? a.i - b.i : am == null ? 1 : -1;
+          return am === bm ? a.i - b.i : (am - bm) * dir;
+        });
+    }
+    const p = Math.max(1, parseInt(String(page), 10) || 1);
+    const ps = Math.min(100, Math.max(1, parseInt(String(pageSize), 10) || 50));
+    const ids = rows.slice((p - 1) * ps, p * ps).map((r) => r.id);
+    const items = await prisma.product.findMany({ where: { id: { in: ids } }, include });
+    const byId = new Map(items.map((it) => [it.id, it]));
+    return res.json({ items: ids.map((id) => byId.get(id)).filter(Boolean).map(withSummary), total: rows.length, page: p, pageSize: ps });
+  }
+
   const paginate =
     page !== undefined ||
     pageSize !== undefined ||
@@ -487,7 +564,7 @@ router.get("/", async (req, res) => {
       prisma.product.count({ where }),
     ]);
     return res.json({
-      items: items.map(withResolvedImageUrl),
+      items: items.map(withSummary),
       total,
       page: p,
       pageSize: ps,
@@ -499,7 +576,7 @@ router.get("/", async (req, res) => {
     orderBy,
     include,
   });
-  res.json(products.map(withResolvedImageUrl));
+  res.json(products.map(withSummary));
 });
 
 /** Upload a product image (max 2 MB): Supabase Storage public URL when configured, else a DB-backed API path. */
@@ -651,7 +728,7 @@ router.get("/export/excel", requireModule("products", "export"), async (req, res
       }
     }
 
-    const buffer = buildProductsExcelBuffer(products, inventoryByProductId);
+    const buffer = buildProductsExcelBuffer(products, inventoryByProductId, { withCosts: await canSeeCosts(req) });
     await writeAudit({
       userId: req.user.sub,
       action: "PRODUCT_EXPORT",
@@ -729,6 +806,7 @@ router.post("/import/excel/confirm", requireModule("products", "create"), async 
       branchId,
       rows,
       asDraft: req.body?.asDraft === true,
+      editCosts: await canEditCosts(req),
     });
 
 
@@ -788,6 +866,7 @@ router.post("/import/excel", requireModule("products", "create"),
         userId: req.user.sub,
         branchId,
         rows,
+        editCosts: await canEditCosts(req),
       });
 
 
@@ -811,6 +890,23 @@ router.post("/import/excel", requireModule("products", "create"),
     }
   }
 );
+
+/**
+ * fix-pp: the product's purchase price and the current average cost per location (product and each
+ * variant), for the product form. Costs → view.
+ */
+router.get("/:id/costs", requireModule("costs", "view"), async (req, res) => {
+  const data = await averageCosts(req.user.organizationId, req.params.id);
+  if (!data) return res.status(404).json({ error: "المنتج غير موجود", errorAr: "المنتج غير موجود", errorEn: "Product not found" });
+  const money = (v) => (v != null ? fmt(v) : null);
+  const loc = (r) => ({ ...r, unitCost: money(r.unitCost) });
+  res.json({
+    ...data,
+    cost: money(data.cost),
+    locations: data.locations.map(loc),
+    variants: data.variants.map((v) => ({ ...v, cost: money(v.cost), locations: v.locations.map(loc) })),
+  });
+});
 
 router.get("/:id", async (req, res) => {
   const p = await prisma.product.findFirst({
@@ -891,9 +987,15 @@ router.post("/", requireModule("products", "create"), async (req, res) => {
   }
   const nameLocal = name?.trim() || "";
   const priceNum = formDirhams(price, 0);
-  const costNum = formDirhams(cost, null);
-  if (priceNum === undefined || costNum === undefined) {
+  // fix-pp: the purchase price is set only by staff with Costs → edit; others' values are ignored.
+  const editCosts = await canEditCosts(req);
+  const costNum = editCosts ? formDirhams(cost, null) : null;
+  const wholesaleNum = formDirhams(req.body?.wholesalePrice, null);
+  if (priceNum === undefined || costNum === undefined || wholesaleNum === undefined) {
     return res.status(400).json(BAD_PRICE);
+  }
+  if (!editCosts && Array.isArray(req.body?.variants)) {
+    req.body.variants = req.body.variants.map(({ cost: _cost, ...v }) => v);
   }
   const bid = branchId || req.user.branchId;
   if (!bid) return res.status(400).json({ error: "يجب تحديد الفرع للمخزون الأولي" });
@@ -977,6 +1079,7 @@ router.post("/", requireModule("products", "create"), async (req, res) => {
           barcode: barcodeTrim,
           price: priceNum,
           cost: costNum,
+          wholesalePrice: wholesaleNum,
           petType: ["CAT", "DOG", "OTHER"].includes(String(petType))
             ? String(petType)
             : "OTHER",
@@ -1023,7 +1126,8 @@ router.post("/", requireModule("products", "create"), async (req, res) => {
             branchId: bid,
             quantity: opening,
             note: "Opening stock",
-            unitCost: openingCost,
+            // fix-pp: the variant's own purchase price (setStockCount falls back to it).
+            unitCost: null,
           });
         }
         if (minLevel !== null) {
@@ -1105,10 +1209,20 @@ router.patch("/:id", requireModule("products", "edit"), async (req, res) => {
     update.price = formDirhams(data.price, 0);
     if (update.price === undefined) return res.status(400).json(BAD_PRICE);
   }
-  if (data.cost !== undefined) {
+  // fix-pp: purchase prices only from staff with Costs → edit (ignored otherwise, also per variant).
+  const editCosts = await canEditCosts(req);
+  if (data.cost !== undefined && editCosts) {
     update.cost = formDirhams(data.cost, null);
     if (update.cost === undefined) return res.status(400).json(BAD_PRICE);
   }
+  if (!editCosts && Array.isArray(data.variants)) data.variants = data.variants.map(({ cost: _cost, ...v }) => v);
+  if (data.wholesalePrice !== undefined) {
+    update.wholesalePrice = formDirhams(data.wholesalePrice, null);
+    if (update.wholesalePrice === undefined) return res.status(400).json(BAD_PRICE);
+  }
+  const variantCostAsked = editCosts && Array.isArray(data.variants)
+    ? data.variants.filter((v) => v?.id && v.cost != null && String(v.cost).trim() !== "")
+    : [];
   if (data.petType && ["CAT", "DOG", "OTHER"].includes(String(data.petType))) {
     update.petType = String(data.petType);
   }
@@ -1130,6 +1244,15 @@ router.patch("/:id", requireModule("products", "edit"), async (req, res) => {
   });
   if (!existing) return res.status(404).json({ error: "المنتج غير موجود" });
   assertVersion(existing, version);
+  // fix-pp: empty unit costs are filled when a purchase price is set or changed now (product or variant).
+  const storedVariantCost = variantCostAsked.length
+    ? new Map((await prisma.productVariant.findMany({ where: { productId: existing.id }, select: { id: true, cost: true } })).map((v) => [v.id, v.cost]))
+    : new Map();
+  const variantCostIds = variantCostAsked
+    .filter((v) => storedVariantCost.has(String(v.id)) && toDirhams(v.cost) !== storedVariantCost.get(String(v.id)))
+    .map((v) => String(v.id));
+  const productCostSet = update.cost != null && update.cost !== existing.cost;
+  const fillsCost = productCostSet || variantCostIds.length > 0;
 
   if (
     data.categoryId !== undefined ||
@@ -1177,13 +1300,27 @@ router.patch("/:id", requireModule("products", "edit"), async (req, res) => {
   }
 
   try {
+    if (fillsCost) await settleLedgerBeforeFill(req.user.organizationId);
+    const fills = [];
     // NFR-13: one conditional write of the product row (form fields + extras), then its links.
     const p = await prisma.$transaction(async (tx) => {
       const extras = await productExtrasData(tx, { orgId: req.user.organizationId, body: data });
       await versionedUpdate(tx, "product", { id: existing.id, version, data: { ...update, ...extras } });
       await syncProductLinks(tx, { orgId: req.user.organizationId, productId: existing.id, body: data });
+      // fix-pp: a purchase price set now fills stock rows that have no unit cost yet (opening
+      // stock or counts entered without a cost). Existing weighted averages are never changed.
+      if (fillsCost) {
+        if (productCostSet) fills.push(...(await fillEmptyUnitCosts(tx, { productId: existing.id, cost: update.cost })));
+        if (variantCostIds.length) {
+          const vs = await tx.productVariant.findMany({ where: { id: { in: variantCostIds }, productId: existing.id }, select: { id: true, cost: true }, orderBy: { id: "asc" } });
+          for (const v of vs) fills.push(...(await fillEmptyUnitCosts(tx, { productId: existing.id, variantId: v.id, cost: v.cost })));
+        }
+      }
       return tx.product.findUnique({ where: { id: existing.id }, include: { inventories: true } });
     });
+    if (fills.length) {
+      await postCostFill(req.user.organizationId, { userId: req.user.sub, refId: existing.id, fills, label: `(${existing.nameEn || existing.name})` });
+    }
     if (update.imageUrl !== undefined) {
       await linkProductImage(req.user.organizationId, p.id, update.imageUrl);
     }
@@ -1208,6 +1345,10 @@ router.patch("/:id", requireModule("products", "edit"), async (req, res) => {
         sku: p.sku,
         barcode: p.barcode,
         price: Number(p.price) / 100,
+        // fix-pp: purchase price changes are visible in the audit log.
+        ...(update.cost !== undefined ? { cost: update.cost != null ? Number(update.cost) / 100 : null, costBefore: existing.cost != null ? Number(existing.cost) / 100 : null } : {}),
+        ...(update.wholesalePrice !== undefined ? { wholesalePrice: update.wholesalePrice != null ? Number(update.wholesalePrice) / 100 : null } : {}),
+        ...(fills.length ? { costFilledLocations: fills.length } : {}),
         isActive: p.isActive,
         categoryId: p.categoryId,
         subcategoryId: p.subcategoryId,

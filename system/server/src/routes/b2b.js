@@ -33,6 +33,7 @@ import {
   toCsv,
   todayDate,
 } from "../lib/b2b.js";
+import { hideCostsUnlessAllowed } from "../lib/productCosts.js";
 
 /**
  * B2B / Wholesale tab (POS area): delivery note → invoice → cash receipt (lib/b2b.js).
@@ -42,6 +43,8 @@ import {
  */
 const router = Router();
 router.use(authMiddleware);
+// fix-pp: no purchase prices / unit costs / margins for staff without Costs → view.
+router.use(hideCostsUnlessAllowed);
 router.use(requireModule("b2b", "view"));
 
 const TX = { maxWait: 10000, timeout: 30000 };
@@ -135,7 +138,8 @@ router.post("/delivery-notes", requireModule("b2b", "create"), async (req, res) 
   const branch = await prisma.branch.findFirst({ where: { id: branchId, organizationId: orgId }, select: { id: true, isActive: true } });
   if (!branch || branch.isActive === false) throw fail(400, "SO_BRANCH_REQUIRED", "اختر موقع البيع (موقع نشط)", "Choose an active selling location");
   const fields = orderFields(body);
-  const lines = await prepareLines(prisma, orgId, body.lines, await rightsOf(req));
+  // fix-pp: wholesale price list for B2B.
+  const lines = await prepareLines(prisma, orgId, body.lines, await rightsOf(req), [], { wholesale: true });
   if (lines.some((l) => l.isFree) && !fields.freeReason) {
     throw fail(400, "FREE_REASON_REQUIRED", "اكتب سبب إعطاء البضاعة مجاناً", "Enter the reason the goods are given free");
   }

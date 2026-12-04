@@ -10,7 +10,10 @@ export const PRODUCT_IMPORT_COLUMNS = [
   { key: "subcategory", header: "Sub-category" },
   { key: "nameEn", header: "Name (English)" },
   { key: "name", header: "Name (Arabic)" },
-  { key: "price", header: "Price" },
+  // fix-pp: purchase price vs selling price, separate columns (old "Price" / "Cost" still read).
+  { key: "cost", header: "Purchase price" },
+  { key: "price", header: "Selling price" },
+  { key: "wholesalePrice", header: "Wholesale price" },
   { key: "shortTitleEn", header: "Short title (English)" },
   { key: "shortTitle", header: "Short title (Arabic)" },
   { key: "descriptionEn", header: "Description (English)" },
@@ -41,6 +44,23 @@ const HEADER_ALIASES = {
   name: "name",
   "arabic name": "name",
   price: "price",
+  // fix-pp: purchase / selling / wholesale price columns (English and Arabic headers).
+  "selling price": "price",
+  "selling price (retail)": "price",
+  "retail price": "price",
+  "سعر البيع": "price",
+  "السعر": "price",
+  cost: "cost",
+  "purchase price": "cost",
+  "purchase price (cost)": "cost",
+  "cost price": "cost",
+  "سعر الشراء": "cost",
+  "التكلفة": "cost",
+  "wholesale price": "wholesalePrice",
+  wholesaleprice: "wholesalePrice",
+  "wholesale price (b2b)": "wholesalePrice",
+  "سعر الجملة": "wholesalePrice",
+  id: "id",
   "short title (english)": "shortTitleEn",
   shorttitleen: "shortTitleEn",
   "short title (arabic)": "shortTitle",
@@ -92,7 +112,9 @@ export function buildProductSampleExcelBuffer() {
     "Outdoor",
     "Garden villa",
     "فيلا الحديقة",
+    1650,
     2499,
+    2200,
     "Outdoor cat villa",
     "فيلا قطط خارجية",
     "A weatherproof villa with a shaded lounge.",
@@ -117,7 +139,9 @@ export function buildProductSampleExcelBuffer() {
     ["Sub-category", "Optional. Must belong to the category when used."],
     ["Name (English)", "Required."],
     ["Name (Arabic)", "Required."],
-    ["Price", "Required. Use a number, for example 2499."],
+    ["Purchase price", "Optional. What you pay the supplier per piece (per kg for weight goods), for example 1650. Used for profit and margins. Leave blank to keep the current purchase price."],
+    ["Selling price", "Required. The retail price per piece (per kg for weight goods), for example 2499. An old \"Price\" column is read the same way."],
+    ["Wholesale price", "Optional. The B2B (wholesale) list price, for example 2200. Leave blank to keep it as it is."],
     ["Short title (English)", "Optional."],
     ["Short title (Arabic)", "Optional."],
     ["Description (English)", "Optional."],
@@ -152,26 +176,35 @@ function subcategoryName(p) {
 /**
  * Export columns aligned with current product + catalog model.
  */
-export function buildProductsExcelBuffer(products, inventoryByProductId) {
+export function buildProductsExcelBuffer(products, inventoryByProductId, { withCosts = false } = {}) {
+  // fix-pp: readable headers that the import reads back; purchase price and margin only for staff
+  // who may see costs (Costs → view).
   const rows = products.map((p) => {
     const inv = inventoryByProductId?.get(p.id);
-    return {
-      id: p.id,
-      nameEn: p.nameEn ?? "",
-      name: p.name ?? "",
-      sku: p.sku ?? "",
-      barcode: p.barcode ?? "",
-      category: categoryName(p),
-      subcategory: subcategoryName(p),
-      cost: p.cost != null ? riyals(p.cost) : "",
-      price: riyals(p.price),
-      imageUrl: p.imageUrl ?? "",
-      isActive: p.isActive ? "yes" : "no",
-      stockQty: inv ? inv.quantity : "",
-      minStock: inv ? inv.minStockLevel : "",
-      piecesPerCarton: p.piecesPerCarton ?? "",
-      description: p.description ?? "",
+    const price = Number(p.price);
+    const cost = p.cost != null ? Number(p.cost) : null;
+    const row = {
+      ID: p.id,
+      "Name (English)": p.nameEn ?? "",
+      "Name (Arabic)": p.name ?? "",
+      SKU: p.sku ?? "",
+      Barcode: p.barcode ?? "",
+      Category: categoryName(p),
+      "Sub-category": subcategoryName(p),
     };
+    if (withCosts) row["Purchase price"] = cost != null ? riyals(cost) : "";
+    row["Selling price"] = riyals(price);
+    row["Wholesale price"] = p.wholesalePrice != null ? riyals(p.wholesalePrice) : "";
+    if (withCosts) row["Margin %"] = cost != null && price > 0 ? Math.round(((price - cost) * 1000) / price) / 10 : "";
+    Object.assign(row, {
+      "Image URL": p.imageUrl ?? "",
+      Active: p.isActive ? "yes" : "no",
+      Stock: inv ? inv.quantity : "",
+      "Stock threshold": inv ? inv.minStockLevel : "",
+      "Pieces per carton": p.piecesPerCarton ?? "",
+      "Description (Arabic)": p.description ?? "",
+    });
+    return row;
   });
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -243,6 +276,9 @@ export function normalizeImportPreviewRows(rawRows) {
       category: cellText(r.category),
       subcategory: cellText(r.subcategory),
       price: r.price ?? "",
+      // fix-pp: purchase price and wholesale price (empty = keep as it is).
+      cost: r.cost ?? "",
+      wholesalePrice: r.wholesalePrice ?? "",
       imageUrl: cellText(r.imageUrl),
       stockQty: r.stockQty ?? "",
       minStock: r.minStock ?? "",
@@ -258,6 +294,8 @@ export function normalizeImportPreviewRows(rawRows) {
       featuresEn: cellText(r.featuresEn),
       invalidName: !name || !nameEn,
       invalidPrice: priceNum === null || priceNum < 0,
+      invalidCost: cellText(r.cost) !== "" && (parseMoneyCell(r.cost) === null || parseMoneyCell(r.cost) < 0),
+      invalidWholesale: cellText(r.wholesalePrice) !== "" && (parseMoneyCell(r.wholesalePrice) === null || parseMoneyCell(r.wholesalePrice) < 0),
     });
   }
   return out;

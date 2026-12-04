@@ -98,6 +98,10 @@ export async function syncProductLinks(tx, { orgId, productId, body }) {
             : null,
         preferredSupplierId: supplierId,
         ...(raw?.piecesPerCarton !== undefined ? { piecesPerCarton: parsePiecesPerCarton(raw.piecesPerCarton) } : {}),
+        // fix-pp: purchase price per variant (empty clears it); only sent by staff allowed to set costs.
+        ...(raw?.cost !== undefined
+          ? { cost: raw.cost == null || String(raw.cost).trim() === "" ? null : requireDirhams(raw.cost, {}, "variant purchase price") }
+          : {}),
       };
       if (raw?.id) {
         // A variant sent with the version it was loaded at is only saved over that version (NFR-13).
