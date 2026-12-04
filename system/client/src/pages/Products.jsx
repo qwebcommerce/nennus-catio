@@ -1536,42 +1536,42 @@ function ProductsMain() {
                   </label>
                 </>
               ) : null}
-              <label style={fld}>
-                <span style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+              <div style={fld}>
+                <label style={fld}>
                   <span>{t("products.sellBy")}</span>
-                  {canModule("products", "create") || canModule("products", "edit") ? (
-                    <button
-                      type="button"
-                      onClick={(e) => { e.preventDefault(); setUnitsOpen(true); }}
-                      data-testid="manage-units"
-                      style={{ background: "none", border: 0, padding: 0, color: "var(--accent)", textDecoration: "underline", cursor: "pointer", font: "inherit", fontSize: 13 }}
+                  {saleUnits.length ? (
+                    <select
+                      style={inp}
+                      value={form.saleUnitId || defaultUnitId(form.sellBy)}
+                      onChange={(e) => pickUnit(e.target.value)}
+                      data-testid="sell-by"
                     >
-                      {t("inv.units.manage")}
-                    </button>
-                  ) : null}
-                </span>
-                {saleUnits.length ? (
-                  <select
-                    style={inp}
-                    value={form.saleUnitId || defaultUnitId(form.sellBy)}
-                    onChange={(e) => pickUnit(e.target.value)}
-                    data-testid="sell-by"
+                      {saleUnits
+                        .filter((u) => u.isActive !== false || u.id === form.saleUnitId)
+                        .map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {unitName(u, locale)}{u.kind === "WEIGHT" ? ` (${t("pos.perKg")})` : ""}{u.isActive === false ? ` · ${t("inv.units.inactiveTag")}` : ""}
+                          </option>
+                        ))}
+                    </select>
+                  ) : (
+                    <select style={inp} value={form.sellBy || "PIECE"} onChange={(e) => setForm({ ...form, sellBy: e.target.value })} data-testid="sell-by">
+                      <option value="PIECE">{t("products.sellPiece")}</option>
+                      <option value="WEIGHT">{t("products.sellWeight")}</option>
+                    </select>
+                  )}
+                </label>
+                {canModule("products", "create") || canModule("products", "edit") ? (
+                  <button
+                    type="button"
+                    onClick={(e) => { e.preventDefault(); setUnitsOpen(true); }}
+                    data-testid="manage-units"
+                    style={{ background: "none", border: 0, padding: 0, color: "var(--accent)", textDecoration: "underline", cursor: "pointer", font: "inherit", fontSize: 13, alignSelf: "flex-start" }}
                   >
-                    {saleUnits
-                      .filter((u) => u.isActive !== false || u.id === form.saleUnitId)
-                      .map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {unitName(u, locale)}{u.kind === "WEIGHT" ? ` (${t("pos.perKg")})` : ""}{u.isActive === false ? ` · ${t("inv.units.inactiveTag")}` : ""}
-                        </option>
-                      ))}
-                  </select>
-                ) : (
-                  <select style={inp} value={form.sellBy || "PIECE"} onChange={(e) => setForm({ ...form, sellBy: e.target.value })} data-testid="sell-by">
-                    <option value="PIECE">{t("products.sellPiece")}</option>
-                    <option value="WEIGHT">{t("products.sellWeight")}</option>
-                  </select>
-                )}
-              </label>
+                    {t("inv.units.manage")}
+                  </button>
+                ) : null}
+              </div>
               {form.sellBy !== "WEIGHT" ? (
                 <label style={fld}>
                   <span>{t("products.piecesPerCarton")}</span>
