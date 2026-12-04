@@ -146,6 +146,34 @@ export default function MenuGuide() {
               </table>
             </div>
           </section>
+
+          {/* fix-pp: who sees purchase prices, average costs and margins (Costs → view / edit). */}
+          <section className="card menu-guide__card" data-testid="guide-costs">
+            <h2>{t("menu.guide.costsTitle")}</h2>
+            <p className="vr-muted" style={{ marginTop: 0 }}>{t("menu.guide.costsIntro")}</p>
+            <div className="menu-guide__scroll">
+              <table className="menu-guide__table">
+                <thead>
+                  <tr>
+                    {roles.map((r) => <th key={r} scope="col" data-role={r}>{t(`role.${r}`)}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    {roles.map((r) => {
+                      const m = r === "ADMIN" ? { view: true, edit: true } : data.modules?.[r]?.costs || {};
+                      const state = m.view ? (m.edit ? "set" : "see") : "no";
+                      return (
+                        <td key={r} data-role={r} data-costs={state} className={state === "no" ? "is-none" : "is-menu"}>
+                          {t(state === "set" ? "menu.guide.costsSet" : state === "see" ? "menu.guide.costsSee" : "menu.guide.costsNo")}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
         </>
       ) : null}
     </div>

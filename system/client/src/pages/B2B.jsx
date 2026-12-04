@@ -270,7 +270,8 @@ function NoteEditor({ meta, onCancel, onSaved }) {
   const listPrice = (line) => {
     const p = productOf(line.productId);
     const v = p?.variants?.find((x) => x.id === line.variantId);
-    return v ? Number(v.price) : p ? Number(p.price) : 0;
+    // fix-pp: B2B lists a product at its wholesale price when it has one (server does the same).
+    return v ? Number(v.price) : p ? Number(p.wholesalePrice != null && p.wholesalePrice !== "" ? p.wholesalePrice : p.price) : 0;
   };
   const qtyOf = (line) => {
     const p = productOf(line.productId);

@@ -14,12 +14,17 @@ import { useActiveBranchId } from "../context/BranchContext.jsx";
 import { ProductImagePreview } from "../components/ProductImagePreview.jsx";
 import { BarcodeLabelPrint } from "../components/BarcodeLabelPrint.jsx";
 import { usePrintSettings } from "../context/PrintSettingsContext.jsx";
+// fix-pp: purchase price vs selling prices, margins, average costs.
+import { AverageCosts, MarginBadge, PricingFields } from "../components/ProductPricing.jsx";
 
 function emptyProductForm() {
   return {
     name: "",
     nameEn: "",
     price: "",
+    // fix-pp: purchase price (per piece / per kg) and wholesale (B2B) price, riyals as typed.
+    cost: "",
+    wholesalePrice: "",
     categoryId: "",
     subcategoryId: "",
     imageUrl: "",
@@ -92,9 +97,16 @@ function ProductsMain() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [catalog, setCatalog] = useState({ categories: [], subcategories: [], skus: [] });
+  // fix-pp: average cost per location of the product being edited, list filter and sort.
+  const [avgCosts, setAvgCosts] = useState(null);
+  const [costFilter, setCostFilter] = useState("");
+  const [sortKey, setSortKey] = useState("");
 
   const activeBranchId = useActiveBranchId();
   const canEditProducts = can("productsEdit");
+  // fix-pp: purchase prices and margins only for staff with Costs → view (set: Costs → edit).
+  const canSeeCosts = canModule("costs", "view");
+  const canEditCosts = canSeeCosts && canModule("costs", "edit");
 
   const catalogLabel = (row) => {
     if (!row) return "";
@@ -128,6 +140,8 @@ function ProductsMain() {
       if (bid) qs.set("branchId", bid);
       if (search) qs.set("search", search);
       if (statusFilter === "draft" || statusFilter === "published") qs.set("status", statusFilter);
+      if (canSeeCosts && costFilter) qs.set("cost", costFilter);
+      if (canSeeCosts && sortKey) qs.set("sort", sortKey);
       qs.set("includeInactive", "1");
       qs.set("page", String(page));
       qs.set("pageSize", String(pageSize));
@@ -184,7 +198,7 @@ function ProductsMain() {
 
   useEffect(() => {
     load().catch(() => {});
-  }, [activeBranchId, page, pageSize, search, statusFilter]);
+  }, [activeBranchId, page, pageSize, search, statusFilter, costFilter, sortKey]);
 
   const closeFormModal = () => {
     clearPendingImage();
@@ -192,9 +206,11 @@ function ProductsMain() {
     setEditId("");
     setFormError("");
     setForm(emptyProductForm());
+    setAvgCosts(null);
   };
 
   const openCreateModal = () => {
+    setAvgCosts(null);
     setForm(emptyProductForm());
     setEditId("");
     setFormError("");
@@ -209,6 +225,8 @@ function ProductsMain() {
       name: p.name && p.nameEn && p.name === p.nameEn ? "" : p.name || "",
       nameEn: p.nameEn || "",
       price: String(p.price ?? ""),
+      cost: p.cost != null ? String(p.cost) : "",
+      wholesalePrice: p.wholesalePrice != null ? String(p.wholesalePrice) : "",
       categoryId: p.categoryId || "",
       subcategoryId: p.subcategoryId || "",
       imageUrl: p.imageUrl || "",
@@ -247,6 +265,7 @@ function ProductsMain() {
             labelEn: v.labelEn || "",
             sku: v.sku || "",
             price: String(v.price ?? ""),
+            cost: v.cost != null ? String(v.cost) : "",
             packWeight: v.packWeight != null ? String(v.packWeight) : "",
             barcode: v.barcode || "",
             piecesPerCarton: v.piecesPerCarton != null ? String(v.piecesPerCarton) : "",
@@ -262,6 +281,13 @@ function ProductsMain() {
     setEditId(p.id);
     setFormError("");
     setFormMode("edit");
+    // fix-pp: current average cost per location (read-only), for staff who see costs.
+    setAvgCosts(null);
+    if (canSeeCosts) {
+      api(`/api/products/${p.id}/costs`)
+        .then((data) => setAvgCosts(data && data.productId === p.id ? data : null))
+        .catch(() => setAvgCosts(null));
+    }
   };
 
   const validateProductFields = (data) => {
@@ -272,6 +298,17 @@ function ProductsMain() {
     if (nameAr.length > 120 || nameEn.length > 120) return t("products.errNameLong");
     const price = Number(data.price);
     if (data.price === "" || Number.isNaN(price) || price < 0) return t("products.errPrice");
+    // fix-pp: purchase and wholesale prices are optional but must be valid amounts.
+    for (const [key, msg] of [["cost", "products.errCost"], ["wholesalePrice", "pp.errWholesale"]]) {
+      if (data[key] === "" || data[key] == null) continue;
+      const n = Number(data[key]);
+      if (Number.isNaN(n) || n < 0) return t(msg);
+    }
+    for (const v of data.variants || []) {
+      if (v.cost === "" || v.cost == null) continue;
+      const n = Number(v.cost);
+      if (Number.isNaN(n) || n < 0) return t("products.errCost");
+    }
     if (!data.categoryId) return t("products.categoryRequired");
     for (const key of ["heightCm", "widthCm", "depthCm"]) {
       if (data[key] === "" || data[key] == null) continue;
@@ -332,6 +369,9 @@ function ProductsMain() {
         name: form.name.trim(),
         nameEn: form.nameEn.trim(),
         price: Number(form.price),
+        wholesalePrice: form.wholesalePrice === "" || form.wholesalePrice == null ? null : Number(form.wholesalePrice),
+        // fix-pp: the purchase price is sent only by staff allowed to set it (empty clears it).
+        ...(canEditCosts ? { cost: form.cost === "" || form.cost == null ? null : Number(form.cost) } : {}),
         categoryId: form.categoryId || null,
         subcategoryId: form.subcategoryId || null,
         imageUrl,
@@ -368,6 +408,7 @@ function ProductsMain() {
             labelEn: v.labelEn,
             sku: v.sku || null,
             price: Number(v.price),
+            ...(canEditCosts ? { cost: v.cost === "" || v.cost == null ? null : Number(v.cost) } : {}),
             packWeight: v.packWeight === "" || v.packWeight == null ? null : Number(v.packWeight),
             barcode: String(v.barcode || "").trim() || null,
             piecesPerCarton: v.piecesPerCarton ?? "",
@@ -738,6 +779,38 @@ function ProductsMain() {
           <option value="draft">{t("products.draft")}</option>
           <option value="published">{t("products.published")}</option>
         </select>
+        {canSeeCosts ? (
+          <>
+            <select
+              value={costFilter}
+              aria-label={t("pp.filterLabel")}
+              data-testid="pp-cost-filter"
+              onChange={(e) => {
+                setCostFilter(e.target.value);
+                setPage(1);
+              }}
+              style={{ minHeight: 44, minWidth: 160, padding: "0.55rem 0.85rem", borderRadius: "var(--radius)", border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}
+            >
+              <option value="">{t("pp.filterAll")}</option>
+              <option value="missing">{t("pp.filterMissing")}</option>
+              <option value="below">{t("pp.filterBelow")}</option>
+            </select>
+            <select
+              value={sortKey}
+              aria-label={t("pp.sortLabel")}
+              data-testid="pp-sort"
+              onChange={(e) => {
+                setSortKey(e.target.value);
+                setPage(1);
+              }}
+              style={{ minHeight: 44, minWidth: 160, padding: "0.55rem 0.85rem", borderRadius: "var(--radius)", border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)" }}
+            >
+              <option value="">{t("pp.sortNewest")}</option>
+              <option value="margin">{t("pp.sortMarginLow")}</option>
+              <option value="-margin">{t("pp.sortMarginHigh")}</option>
+            </select>
+          </>
+        ) : null}
         {canEditProducts ? (
           <button
             type="button"
@@ -885,7 +958,9 @@ function ProductsMain() {
               <th className="products-table__name">{t("products.name")}</th>
               <th>{t("products.sku")}</th>
               <th>{t("products.category")}</th>
-              <th className="products-table__num">{t("products.colRetail")}</th>
+              {canSeeCosts ? <th className="products-table__num">{t("pp.colCost")}</th> : null}
+              <th className="products-table__num">{t("pp.colSelling")}</th>
+              {canSeeCosts ? <th className="products-table__num">{t("pp.colMargin")}</th> : null}
               <th className="products-table__num">{t("products.colStock")}</th>
               <th>{t("products.colStatus")}</th>
               <th className="products-table__actions">{t("products.colActions")}</th>
@@ -894,7 +969,7 @@ function ProductsMain() {
           <tbody>
             {listLoading ? (
               <tr>
-                <td colSpan={canEditProducts ? 9 : 8} className="products-table__loading">
+                <td colSpan={(canEditProducts ? 9 : 8) + (canSeeCosts ? 2 : 0)} className="products-table__loading">
                   <span className="products-spinner" aria-hidden="true" />
                   {t("products.loading")}
                 </td>
@@ -902,7 +977,7 @@ function ProductsMain() {
             ) : null}
             {!listLoading && list.length === 0 ? (
               <tr>
-                <td colSpan={canEditProducts ? 9 : 8} className="products-table__loading">
+                <td colSpan={(canEditProducts ? 9 : 8) + (canSeeCosts ? 2 : 0)} className="products-table__loading">
                   {t("products.empty")}
                 </td>
               </tr>
@@ -934,7 +1009,36 @@ function ProductsMain() {
                       <div className="products-table__sub">{catalogLabel(p.productSubcategory)}</div>
                     ) : null}
                   </td>
-                  <td className="products-table__num">{Number(p.price).toFixed(2)}{p.sellBy === "WEIGHT" ? ` ${t("pos.perKg")}` : ""}</td>
+                  {canSeeCosts ? (
+                    <td className="products-table__num" data-testid="pp-col-cost">
+                      {(() => {
+                        // fix-pp: purchase price (a range for variant products) or the "no purchase price" badge.
+                        const sum = p.costSummary || {};
+                        const range = sum.costMin == null ? "" : sum.costMin === sum.costMax ? Number(sum.costMin).toFixed(2) : `${Number(sum.costMin).toFixed(2)}–${Number(sum.costMax).toFixed(2)}`;
+                        return (
+                          <>
+                            {range ? <div>{range}</div> : null}
+                            {sum.missingCost ? <span className="pp-badge pp-badge--none" data-testid="pp-no-cost-badge">{t("pp.noCostShort")}</span> : null}
+                          </>
+                        );
+                      })()}
+                    </td>
+                  ) : null}
+                  <td className="products-table__num">
+                    {Number(p.price).toFixed(2)}{p.sellBy === "WEIGHT" ? ` ${t("pos.perKg")}` : ""}
+                    {p.wholesalePrice != null && p.wholesalePrice !== "" ? (
+                      <div className="products-table__sub">{t("pp.wholesaleShort", { amount: Number(p.wholesalePrice).toFixed(2) })}</div>
+                    ) : null}
+                  </td>
+                  {canSeeCosts ? (
+                    <td className="products-table__num" data-testid="pp-col-margin">
+                      {p.costSummary?.marginPct != null ? (
+                        <span className={`pp-badge pp-badge--${p.costSummary.belowCost ? "bad" : p.costSummary.marginPct === 0 ? "warn" : "ok"}`}>
+                          {p.costSummary.variants ? `${t("pp.lowest")} ` : ""}{Number(p.costSummary.marginPct).toFixed(1)}%
+                        </span>
+                      ) : "—"}
+                    </td>
+                  ) : null}
                   <td className="products-table__num">
                     {(() => {
                       // Stock at this location: the variants' sum for a variant product, kg for weight goods.
@@ -1283,18 +1387,18 @@ function ProductsMain() {
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                 />
               </label>
-              <label style={fld}>
-                <span>{t("products.price")} *</span>
-                <input
-                  style={inp}
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  required
-                  value={form.price}
-                  onChange={(e) => setForm({ ...form, price: e.target.value })}
-                />
-              </label>
+              <PricingFields
+                values={{ cost: form.cost, price: form.price, wholesalePrice: form.wholesalePrice }}
+                onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+                sellBy={form.sellBy}
+                piecesPerCarton={form.piecesPerCarton}
+                canSeeCosts={canSeeCosts}
+                canEditCosts={canEditCosts}
+                avgLocations={avgCosts?.locations || []}
+                t={t}
+                locale={locale}
+                inputStyle={inp}
+              />
               <label style={fld}>
                 <span>{t("po.supplier")}</span>
                 <select style={inp} value={form.preferredSupplierId || ""} onChange={(e) => setForm({ ...form, preferredSupplierId: e.target.value })}>
@@ -1436,10 +1540,31 @@ function ProductsMain() {
                         <span>{t("products.variantLabelEn")}</span>
                         <input style={inp} value={variant.labelEn} onChange={(e) => setVariant({ labelEn: e.target.value })} />
                       </label>
+                      {canSeeCosts ? (
+                        <label style={fldSm}>
+                          <span>{form.sellBy === "WEIGHT" ? t("pp.costPerKg") : t("pp.costPerPiece")}</span>
+                          <input style={inp} type="number" min={0} step="0.01" inputMode="decimal" disabled={!canEditCosts} value={variant.cost ?? ""} onChange={(e) => setVariant({ cost: e.target.value })} data-testid={`pp-variant-cost-${index}`} />
+                        </label>
+                      ) : null}
                       <label style={fldSm}>
-                        <span>{t("products.price")}</span>
-                        <input style={inp} type="number" min={0} step="0.01" value={variant.price} onChange={(e) => setVariant({ price: e.target.value })} />
+                        <span>{t("pp.sellingPrice")}</span>
+                        <input style={inp} type="number" min={0} step="0.01" value={variant.price} onChange={(e) => setVariant({ price: e.target.value })} data-testid={`pp-variant-price-${index}`} />
                       </label>
+                      {canSeeCosts ? (
+                        <div className="pp-variant-cost">
+                          <MarginBadge price={variant.price} cost={variant.cost} t={t} testId={`pp-variant-margin-${index}`} />
+                          {variant.id ? (
+                            <AverageCosts
+                              locations={(avgCosts?.variants || []).find((row) => row.id === variant.id)?.locations || []}
+                              cost={variant.cost}
+                              sellBy={form.sellBy}
+                              t={t}
+                              locale={locale}
+                              testId={`pp-variant-avg-${index}`}
+                            />
+                          ) : null}
+                        </div>
+                      ) : null}
                       <label style={fldSm}>
                         <span>{t("products.variantBarcode")}</span>
                         <input style={inp} value={variant.barcode ?? ""} onChange={(e) => setVariant({ barcode: e.target.value })} />
@@ -1492,7 +1617,7 @@ function ProductsMain() {
                       ...f,
                       variants: [
                         ...(f.variants || []),
-                        { label: "", labelEn: "", sku: "", price: f.price || "", packWeight: "", barcode: "", piecesPerCarton: "", isActive: true, stock: "", minStockLevel: "" },
+                        { label: "", labelEn: "", sku: "", price: f.price || "", cost: f.cost || "", packWeight: "", barcode: "", piecesPerCarton: "", isActive: true, stock: "", minStockLevel: "" },
                       ],
                     }))
                   }
@@ -1711,7 +1836,10 @@ function ProductsMain() {
                     <th style={thCell}>SKU</th>
                     <th style={thCell}>{t("products.category")}</th>
                     <th style={thCell}>{t("products.barcode")}</th>
-                    <th style={thCell}>{t("products.colRetail")}</th>
+                    {canSeeCosts ? <th style={thCell}>{t("pp.colCost")}</th> : null}
+                    <th style={thCell}>{t("pp.colSelling")}</th>
+                    <th style={thCell}>{t("pp.colWholesale")}</th>
+                    {canSeeCosts ? <th style={thCell}>{t("pp.colMargin")}</th> : null}
                     <th style={thCell}>{t("products.colStock")}</th>
                     <th style={thCell}>{t("products.status")}</th>
                     <th style={thCell}>{t("products.colActions")}</th>
@@ -1720,7 +1848,7 @@ function ProductsMain() {
                 <tbody>
                   {importRows.length === 0 ? (
                     <tr>
-                      <td colSpan={9} style={{ padding: 24, textAlign: "center", color: "var(--muted)" }}>
+                      <td colSpan={canSeeCosts ? 12 : 10} style={{ padding: 24, textAlign: "center", color: "var(--muted)" }}>
                         {t("products.excelNoRows")}
                       </td>
                     </tr>
@@ -1730,7 +1858,7 @@ function ProductsMain() {
                         key={row.key}
                         style={{
                           borderTop: "1px solid var(--border)",
-                          background: row.invalidPrice || row.invalidName
+                          background: row.invalidPrice || row.invalidName || row.invalidCost || row.invalidWholesale
                             ? "color-mix(in srgb, #dc2626 8%, transparent)"
                             : undefined,
                         }}
@@ -1747,13 +1875,24 @@ function ProductsMain() {
                           {row.invalidPrice ? (
                             <div style={{ color: "var(--danger)", fontSize: 12 }}>{t("products.excelInvalidPrice")}</div>
                           ) : null}
+                          {row.invalidCost && canSeeCosts ? (
+                            <div style={{ color: "var(--danger)", fontSize: 12 }}>{t("products.errCost")}</div>
+                          ) : null}
+                          {row.invalidWholesale ? (
+                            <div style={{ color: "var(--danger)", fontSize: 12 }}>{t("pp.errWholesale")}</div>
+                          ) : null}
                         </td>
                         <td style={tdCell}>{row.sku || "—"}</td>
                         <td style={tdCell}>
                           {[row.category, row.subcategory].filter(Boolean).join(" / ") || "—"}
                         </td>
                         <td style={tdCell}>{row.barcode || "—"}</td>
+                        {canSeeCosts ? <td style={tdCell} data-testid="pp-import-cost">{row.cost === "" || row.cost == null ? t("pp.keepOrNone") : row.cost}</td> : null}
                         <td style={tdCell}>{row.price === "" || row.price == null ? "—" : row.price}</td>
+                        <td style={tdCell}>{row.wholesalePrice === "" || row.wholesalePrice == null ? "—" : row.wholesalePrice}</td>
+                        {canSeeCosts ? (
+                          <td style={tdCell}>{row.invalidCost || row.invalidPrice ? "—" : <MarginBadge price={row.price} cost={row.cost === "" ? null : row.cost} t={t} />}</td>
+                        ) : null}
                         <td style={tdCell}>{row.stockQty === "" || row.stockQty == null ? "—" : row.stockQty}</td>
                         <td style={tdCell}>{t("products.draft")}</td>
                         <td style={tdCell}>
@@ -1789,7 +1928,7 @@ function ProductsMain() {
                 disabled={
                   importBusy ||
                   importRows.length === 0 ||
-                  importRows.some((row) => row.invalidPrice || row.invalidName)
+                  importRows.some((row) => row.invalidPrice || row.invalidName || (canSeeCosts && row.invalidCost) || row.invalidWholesale)
                 }
                 style={{
                   background: "var(--accent)",
