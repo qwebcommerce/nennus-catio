@@ -147,7 +147,9 @@ export const MODULES = ["products", "warehouses", "purchasing", "pos", "orders",
   // fix-rd: accountant confirmation of collected money (docs/testing/payment-confirmation.md)
   "paymentConfirm",
   // fix-gl: accounting core (docs/testing/accounting-core.md)
-  "accounting"];
+  "accounting",
+  // fix-pp: purchase prices, average costs and margins (docs/testing/product-pricing.md)
+  "costs"];
 export const MODULE_ACTIONS = ["view", "create", "edit", "delete", "export", "refund"];
 
 /**
@@ -176,6 +178,11 @@ export const MODULE_ACTIONS_FOR = Object.freeze({
   // export; refund (repurposed) = close months / the year and post to control accounts.
   // Reopening a closed period is top admin only.
   accounting: ["view", "create", "edit", "delete", "export", "refund"],
+  // fix-pp: costs — view = see purchase prices, average costs per location, profit and margins
+  // (product screens, product API responses, sale-line costs, the profitability report);
+  // edit = set purchase prices on products and variants (with Products → create / edit) and in
+  // the Excel import. Without view, cost fields are left out of API responses.
+  costs: ["view", "edit"],
 });
 
 /**
@@ -218,6 +225,8 @@ export function defaultModuleMap(role) {
     // fix-rb: dispatch (assign / reassign) and driver-edit approvals are included (all on).
     // fix-gl: accounting — the supervisor sees and approves (edit); no prepare / reverse / close.
     map.accounting = { view: true, create: false, edit: true, delete: false, export: false, refund: false };
+    // fix-pp: purchase prices and margins: see and set.
+    map.costs = { view: true, create: false, edit: true, delete: false, export: false, refund: false };
     return map;
   }
 
@@ -260,6 +269,8 @@ export function defaultModuleMap(role) {
     // fix-gl: prepares and approves (another accountant's) journals, keeps the chart, exports;
     // closing periods and control accounts (refund) and reversals (delete) stay with the admin.
     allow(map, "accounting", "view", "create", "edit", "export");
+    // fix-pp: sees and sets purchase prices (setting them on a product also needs Products → edit).
+    allow(map, "costs", "view", "edit");
     return map;
   }
 

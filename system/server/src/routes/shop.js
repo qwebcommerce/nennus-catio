@@ -17,6 +17,8 @@ import { quotePromotions } from "../lib/promotions.js";
 import { d, fmt, lineAmount, riyals } from "../lib/money.js";
 import { mailConfigured, mailCustomer, mailStaff } from "../lib/mailer.js";
 import { publicBase as publicUrl } from "../lib/publicUrl.js";
+// fix-pp: sale cost fallback (variant purchase price).
+import { saleUnitCost } from "../lib/productCosts.js";
 
 const router = Router();
 
@@ -870,7 +872,8 @@ router.post("/checkout", async (req, res) => {
           });
       const onHand = stockRow?.quantity ?? 0;
       // No cost recorded at the website location yet: the product cost, never a silent 0.
-      unitCost = stockRow?.unitCost != null ? d(stockRow.unitCost) : !variant && product.cost != null ? d(product.cost) : 0;
+      // fix-pp: variant lines fall back to the variant's purchase price (lib/productCosts.js).
+      unitCost = saleUnitCost(stockRow, product, variant);
         const held = await heldQuantity(prisma, {
           branchId: branch.id,
           productId: product.id,

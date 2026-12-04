@@ -9,11 +9,14 @@ import { cashPortionFromSale } from "../lib/saleCash.js";
 import { mailCustomer } from "../lib/mailer.js";
 import { d, divRound, fmt, splitProportional } from "../lib/money.js";
 import { toApi } from "../lib/moneyFields.js";
+import { hideCostsUnlessAllowed } from "../lib/productCosts.js";
 
 const api = (refund) => toApi("Refund", refund);
 
 const router = Router();
 router.use(authMiddleware);
+// fix-pp: no purchase prices / unit costs / margins for staff without Costs → view.
+router.use(hideCostsUnlessAllowed);
 router.use(requireModule("pos", "view"));
 
 router.get("/", async (req, res) => {

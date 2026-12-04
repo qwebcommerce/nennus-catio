@@ -2223,6 +2223,8 @@ model ProductVariant {
   label               String
   labelEn             String?
   price               Int
+  /// fix-pp: purchase price (cost) per piece / per kg, whole dirhams. Optional; falls back to the product's cost.
+  cost                Int?
   isActive            Boolean   @default(true)
   packWeight          Decimal?
   /// Optional: pieces (bags) in one carton, 2 or more. Falls back to the product's value.

@@ -10,12 +10,15 @@ import { writeAudit } from "../lib/auditLog.js";
 import { checkGatewayPayment } from "../lib/paymentLookup.js";
 import { mailCustomer } from "../lib/mailer.js";
 import { changeWebOrderStatus } from "../lib/webOrderStatus.js";
+import { hideCostsUnlessAllowed } from "../lib/productCosts.js";
 
 /** Money columns are whole dirhams (NFR-03). */
 const cents = (v) => d(v);
 
 const router = Router();
 router.use(authMiddleware);
+// fix-pp: no purchase prices / unit costs / margins for staff without Costs → view.
+router.use(hideCostsUnlessAllowed);
 router.use(requireModule("orders", "view"));
 
 const NEXT = {

@@ -4,9 +4,12 @@ import { toApi } from "../lib/moneyFields.js";
 import { prisma } from "../lib/prisma.js";
 import { authMiddleware, requireModule } from "../middleware/auth.js";
 import { writeAudit } from "../lib/auditLog.js";
+import { hideCostsUnlessAllowed } from "../lib/productCosts.js";
 
 const router = Router();
 router.use(authMiddleware);
+// fix-pp: no purchase prices / unit costs / margins for staff without Costs → view.
+router.use(hideCostsUnlessAllowed);
 router.use(requireModule("pos", "view"));
 
 const MAX_HELD_PER_USER_BRANCH = 15;

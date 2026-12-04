@@ -5,9 +5,12 @@ import { listLowStock } from "../lib/lowStock.js";
 import { d, fmt, money, sum } from "../lib/money.js";
 import { qatarDayStart, qatarDayKey, qatarMonthStart, qatarRange, qatarToday } from "../lib/qatarTime.js";
 import { COUNTED_SALE, loadServicePayments } from "../lib/financeData.js";
+import { canSeeCosts, hideCostsUnlessAllowed, recordedLineCost } from "../lib/productCosts.js";
 
 const router = Router();
 router.use(authMiddleware);
+// fix-pp: no purchase prices / unit costs / margins for staff without Costs → view.
+router.use(hideCostsUnlessAllowed);
 /** Sales dashboard: anyone who can see the till; profit figures need Finance → view. */
 router.use(requireModule("pos", "view"));
 
@@ -103,19 +106,17 @@ router.get("/summary", async (req, res) => {
     where: {
       sale: { ...branchFilter, ...COUNTED_SALE, createdAt: { gte: startOfMonth() } },
     },
-    select: { quantity: true, costAmount: true, product: { select: { cost: true } } },
+    select: { quantity: true, costAmount: true, product: { select: { cost: true, sellBy: true } }, variant: { select: { cost: true } } },
   });
-  // Cost recorded at sale time (location unit cost); product cost only when none was recorded.
-  const costMonth = itemsMonth.reduce(
-    (acc, it) => acc + (it.costAmount != null ? d(it.costAmount) : d(it.product?.cost) * (it.quantity || 0)),
-    0,
-  );
+  // Cost recorded at sale time (location unit cost); the purchase price only when none was recorded.
+  const costMonth = itemsMonth.reduce((acc, it) => acc + recordedLineCost(it), 0);
 
   res.json({
     salesTodayCount: todaySales._count,
     salesTodayTotal: fmt(d(todaySales._sum.total)),
     salesMonthTotal: fmt(d(monthSales._sum.total)),
-    estimatedProfitMonth: (await hasModule(req, "finance", "view")) ? fmt(revenueMonth - costMonth) : null,
+    // fix-pp: profit only for staff who see the money and the costs.
+    estimatedProfitMonth: (await hasModule(req, "finance", "view")) && (await canSeeCosts(req)) ? fmt(revenueMonth - costMonth) : null,
     lowStockAlerts: lowStockItems.length,
     lowStockItems,
     channelsToday: {
@@ -222,13 +223,13 @@ router.get("/monthly-profit", requireModule("finance", "view"), async (req, res)
         ...COUNTED_SALE,
         createdAt: { gte: start, lt: end },
       },
-      select: { id: true, total: true, taxAmount: true, items: { select: { quantity: true, costAmount: true, product: { select: { cost: true } } } } },
+      select: { id: true, total: true, taxAmount: true, items: { select: { quantity: true, costAmount: true, product: { select: { cost: true, sellBy: true } }, variant: { select: { cost: true } } } } },
     });
     const revenue = sum(salesInMonth, (x) => x.total) - sum(salesInMonth, (x) => x.taxAmount);
     let cost = 0;
     for (const sale of salesInMonth) {
       for (const it of sale.items) {
-        cost += it.costAmount != null ? d(it.costAmount) : d(it.product?.cost) * (it.quantity || 0);
+        cost += recordedLineCost(it);
       }
     }
     out.push({

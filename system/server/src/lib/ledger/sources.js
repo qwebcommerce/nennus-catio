@@ -770,13 +770,13 @@ SOURCES.STOCK_MOVEMENT = {
       WHERE m."organizationId" = $1 AND m.reason = 'ADJUSTMENT' AND ${np("STOCK_MOVEMENT", "m.id", "'ADJUST'")}`,
   ],
   async load(tx, ids) {
-    const rows = await tx.stockMovement.findMany({ where: { id: { in: ids } }, select: { id: true, productId: true, variantId: true, branchId: true, quantityDelta: true, note: true, createdAt: true, product: { select: { name: true, nameEn: true, sellBy: true, cost: true } } } });
+    const rows = await tx.stockMovement.findMany({ where: { id: { in: ids } }, select: { id: true, productId: true, variantId: true, branchId: true, quantityDelta: true, note: true, createdAt: true, product: { select: { name: true, nameEn: true, sellBy: true, cost: true } }, variant: { select: { cost: true } } } });
     const inv = await tx.inventory.findMany({ where: { OR: rows.filter((r) => !r.variantId).map((r) => ({ productId: r.productId, branchId: r.branchId })) }, select: { productId: true, branchId: true, unitCost: true } });
     const vs = rows.some((r) => r.variantId)
       ? await tx.variantStock.findMany({ where: { OR: rows.filter((r) => r.variantId).map((r) => ({ variantId: r.variantId, branchId: r.branchId })) }, select: { variantId: true, branchId: true, unitCost: true } })
       : [];
     const cost = new Map([...inv.map((r) => [`p:${r.productId}:${r.branchId}`, r.unitCost]), ...vs.map((r) => [`v:${r.variantId}:${r.branchId}`, r.unitCost])]);
-    return rows.map((r) => ({ ...r, unitCost: cost.get(r.variantId ? `v:${r.variantId}:${r.branchId}` : `p:${r.productId}:${r.branchId}`) ?? r.product?.cost ?? 0 }));
+    return rows.map((r) => ({ ...r, unitCost: cost.get(r.variantId ? `v:${r.variantId}:${r.branchId}` : `p:${r.productId}:${r.branchId}`) ?? (r.variantId ? r.variant?.cost : r.product?.cost) ?? 0 }));
   },
   async build(item, m) {
     const value = lineAmount(d(m.unitCost), Math.abs(m.quantityDelta), m.product?.sellBy);

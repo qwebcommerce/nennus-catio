@@ -731,7 +731,7 @@ router.post("/:id/receive", requireModule("returns", "edit"), async (req, res) =
   const orgId = req.user.organizationId;
   const row = await prisma.vanReturn.findFirst({
     where: { organizationId: orgId, id: String(req.params.id) },
-    include: { lines: { include: { product: { select: { id: true, name: true, nameEn: true, sellBy: true, cost: true } } } } },
+    include: { lines: { include: { product: { select: { id: true, name: true, nameEn: true, sellBy: true, cost: true } }, variant: { select: { cost: true } } } } },
   });
   if (!row) throw NOT_FOUND();
   await assertVanAllowed(req, row.vanBranchId);
@@ -770,7 +770,8 @@ router.post("/:id/receive", requireModule("returns", "edit"), async (req, res) =
             : await tx.inventory.findUnique({ where: { productId_branchId: { productId: line.productId, branchId: branch.id } }, select: { unitCost: true } });
           cost = found?.unitCost;
         }
-        if (cost == null) cost = line.product.cost;
+        // fix-pp: the variant's purchase price first, then the product's.
+        if (cost == null) cost = line.variant?.cost ?? line.product.cost;
         return cost == null ? null : Number(cost);
       };
       const moved = [];

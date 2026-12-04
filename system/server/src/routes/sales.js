@@ -23,9 +23,13 @@ import { isTillKind } from "../lib/locationKinds.js";
 import { d, fmt, lineAmount, toDirhams } from "../lib/money.js";
 import { toApi } from "../lib/moneyFields.js";
 import { parseTillDelivery } from "../lib/dispatch.js";
+// fix-pp: sale cost fallback (variant purchase price).
+import { hideCostsUnlessAllowed, saleUnitCost } from "../lib/productCosts.js";
 
 const router = Router();
 router.use(authMiddleware);
+// fix-pp: no purchase prices / unit costs / margins for staff without Costs → view.
+router.use(hideCostsUnlessAllowed);
 router.use((req, res, next) => requireModule("pos", req.method === "GET" ? "view" : "create")(req, res, next));
 
 const OK_PAY = new Set(["CASH", "CARD", "ONLINE", "FAWRAN", "PAYMENT_LINK", "ON_DELIVERY", "ON_ACCOUNT", "BANK_TRANSFER"]);
@@ -358,7 +362,8 @@ router.post("/checkout", async (req, res) => {
           });
       const onHand = stockRow?.quantity ?? 0;
       // No cost recorded at this location yet: fall back to the product's cost, never a silent 0.
-      const unitCost = stockRow?.unitCost != null ? d(stockRow.unitCost) : !variant && product.cost != null ? d(product.cost) : 0;
+      // fix-pp: variant lines fall back to the variant's purchase price (lib/productCosts.js).
+      const unitCost = saleUnitCost(stockRow, product, variant);
       const held = await heldQuantity(prisma, {
         branchId: bid,
         productId,
