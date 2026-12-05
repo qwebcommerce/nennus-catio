@@ -864,6 +864,8 @@ const EXACT = [
   ["الملاحظة طويلة جداً (300 حرف كحد أقصى)", "The note is too long (at most 300 characters)"],
   ["اكتب السبب عند اختيار «أخرى»", "Describe the reason when you choose Other"],
   ["الحجم غير تابع للمنتج", "This variant is not on the product"],
+  // ── fix-rcp: receipt content settings (routes/receiptSettings.js) ──
+  ["قيمة غير صالحة في إعدادات الإيصال", "Invalid value in the receipt settings"],
 ];
 
 const PATTERNS = [
@@ -962,6 +964,8 @@ const PATTERNS = [
   // Appointments / grooming
   { ar: "لا يمكن تحويل موعد بحالة {a} إلى {b}", en: "A {a} booking cannot become {b}" },
   { ar: "يمكن إلغاء الحجز حتى {n} ساعة قبل موعده. يرجى التواصل معنا.", en: "Bookings can be cancelled up to {n} hours before they start. Please contact us." },
+  // fix-rcp: receipt content settings (routes/receiptSettings.js)
+  { ar: "عدد الأسطر كبير جداً (الحد {n} أسطر)", en: "Too many lines (at most {n} lines)" },
 ];
 
 /** Internal or mixed-language texts that stand for one of the messages above. */
