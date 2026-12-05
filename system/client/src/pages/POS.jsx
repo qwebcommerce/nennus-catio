@@ -22,7 +22,8 @@ import { usePrintSettings } from "../context/PrintSettingsContext.jsx";
 import { buildReceiptPlainText } from "../utils/receiptText.js";
 import { isUnitPriceAtOrBelowCost } from "../utils/saleCostWarning.js";
 import { productDisplayName } from "../utils/productName.js";
-import { ProductImagePreview } from "../components/ProductImagePreview.jsx";
+import PosProductSearch from "../components/PosProductSearch.jsx";
+import HeldCartsDialog from "../components/HeldCartsDialog.jsx";
 import { useOrgCurrency } from "../lib/orgCurrency.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { lineDirhams, riyals, toDirhams } from "../utils/money.js";
@@ -102,6 +103,8 @@ export default function POS() {
   const [discountInput, setDiscountInput] = useState("");
   const [holdLabel, setHoldLabel] = useState("");
   const [heldList, setHeldList] = useState([]);
+  // fix-pos: held carts are listed in a modal opened from "Held carts (n)".
+  const [heldOpen, setHeldOpen] = useState(false);
   const [copyDone, setCopyDone] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   /** مبلغ يُدفع الآن عند البيع الجزئي بالآجل (يُترك فارغاً للدفع الكامل) */
@@ -120,7 +123,6 @@ export default function POS() {
   // fix-hw: "open drawer (no sale)" slip printed instead of the receipt for one print.
   const [drawerSlip, setDrawerSlip] = useState(null);
   const canOpenDrawer = canModule("pos", "create");
-  const searchWrapRef = useRef(null);
   const searchInputRef = useRef(null);
 
   const items = useCartStore((s) => s.items);
@@ -282,7 +284,7 @@ export default function POS() {
   }, [search, products, categoryId]);
 
   const pickSearchProduct = useCallback(
-    (p) => {
+    (p, { refocus = true } = {}) => {
       if (!p) return;
       const variants = (p.variants || []).filter((v) => v.isActive !== false);
       if (variants.length || p.sellBy === "WEIGHT") {
@@ -299,18 +301,11 @@ export default function POS() {
       setSearchOpen(false);
       setSearchHighlight(0);
       setMsg("");
-      searchInputRef.current?.focus();
+      // fix-pos: after a finger tap the box is not focused again (the touch keyboard stays down).
+      if (refocus) searchInputRef.current?.focus();
     },
     [addProduct]
   );
-
-  useEffect(() => {
-    const onDoc = (e) => {
-      if (!searchWrapRef.current?.contains(e.target)) setSearchOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
 
   useEffect(() => {
     setSearchHighlight(0);
@@ -573,17 +568,15 @@ export default function POS() {
     await api(`/api/held-carts/${row.id}`, { method: "DELETE" }).catch(() => {});
     await loadHeldCarts();
     await loadProducts();
+    setHeldOpen(false);
     setMsg(t("pos.heldRestored"));
   };
 
+  /** Throws on failure: the held carts modal shows the error. */
   const deleteHeld = async (id) => {
     setMsg("");
-    try {
-      await api(`/api/held-carts/${id}`, { method: "DELETE" });
-      await loadHeldCarts();
-    } catch (e) {
-      setMsg(e.message || t("pos.saleFailed"));
-    }
+    await api(`/api/held-carts/${id}`, { method: "DELETE" });
+    await loadHeldCarts();
   };
 
   const copyLastReceipt = async () => {
@@ -829,80 +822,20 @@ export default function POS() {
       <PosSubNav />
       <div className="pos-top-bar">
         <h1 className="pos-top-bar__title">{t("pos.title")}</h1>
-        <div className="pos-search" ref={searchWrapRef}>
-          <input
-            ref={searchInputRef}
-            className="pos-search__input"
-            placeholder={t("pos.searchPlaceholder")}
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setSearchOpen(true);
-            }}
-            onFocus={() => setSearchOpen(true)}
-            onKeyDown={(e) => {
-              if (!searchOpen && (e.key === "ArrowDown" || e.key === "Enter")) {
-                setSearchOpen(true);
-              }
-              if (e.key === "Escape") {
-                setSearchOpen(false);
-                return;
-              }
-              if (!searchHits.length) return;
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setSearchHighlight((i) => Math.min(i + 1, searchHits.length - 1));
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setSearchHighlight((i) => Math.max(i - 1, 0));
-              } else if (e.key === "Enter") {
-                e.preventDefault();
-                pickSearchProduct(searchHits[searchHighlight] || searchHits[0]);
-              }
-            }}
-            autoComplete="off"
-            aria-autocomplete="list"
-            aria-expanded={searchOpen && search.trim().length > 0}
-          />
-          {searchOpen && search.trim() ? (
-            <div className="pos-search__menu" role="listbox">
-              {searchHits.length === 0 ? (
-                <div className="pos-search__empty">{t("pos.searchNoResults")}</div>
-              ) : (
-                searchHits.map((p, idx) => {
-                  const stock = p.inventories?.[0]?.quantity ?? 0;
-                  const price = Number(p.price);
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      role="option"
-                      aria-selected={idx === searchHighlight}
-                      className={`pos-search__option${idx === searchHighlight ? " is-active" : ""}`}
-                      onMouseEnter={() => setSearchHighlight(idx)}
-                      onClick={() => pickSearchProduct(p)}
-                    >
-                      <ProductImagePreview url={p.imageUrl} alt="" width={44} height={44} />
-                      <span className="pos-search__option-main">
-                        <span className="pos-search__option-name">
-                          {productDisplayName(p, locale)}
-                        </span>
-                        <span className="pos-search__option-meta">
-                          {p.sku ? `SKU ${p.sku}` : p.barcode || "—"}
-                          {" · "}
-                          {t("pos.inStock", { n: stock })}
-                        </span>
-                      </span>
-                      <span className="pos-search__option-price">
-                        {price.toFixed(2)} {currencyLabel}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          ) : null}
-        </div>
+        <PosProductSearch
+          inputRef={searchInputRef}
+          search={search}
+          setSearch={setSearch}
+          open={searchOpen}
+          setOpen={setSearchOpen}
+          hits={searchHits}
+          highlight={searchHighlight}
+          setHighlight={setSearchHighlight}
+          onPick={pickSearchProduct}
+          t={t}
+          locale={locale}
+          currencyLabel={currencyLabel}
+        />
         {categories.length > 0 ? (
           <select
             value={categoryId}
@@ -921,7 +854,32 @@ export default function POS() {
         <button type="button" className="btn-touch" onClick={() => loadProducts()} style={{ background: "var(--surface2)" }}>
           {t("pos.refresh")}
         </button>
+        <button
+          type="button"
+          className="btn-touch"
+          onClick={() => {
+            loadHeldCarts();
+            setHeldOpen(true);
+          }}
+          style={{ background: heldList.length ? "var(--accent)" : "var(--surface2)", color: heldList.length ? "#fff" : undefined }}
+          aria-haspopup="dialog"
+          data-testid="held-open"
+        >
+          {t("pos.held.open", { n: heldList.length })}
+        </button>
       </div>
+      <HeldCartsDialog
+        open={heldOpen}
+        onClose={() => setHeldOpen(false)}
+        carts={heldList}
+        customers={customers}
+        currentCount={items.length}
+        onResume={restoreHeld}
+        onDelete={deleteHeld}
+        t={t}
+        locale={locale}
+        currencyLabel={currencyLabel}
+      />
 
       {scanFlash ? (
         <div
@@ -1133,43 +1091,22 @@ export default function POS() {
             }}
           >
           <div className="card">
-            <div style={{ fontWeight: 800, marginBottom: 8 }}>{t("pos.heldList")}</div>
-            {heldList.length === 0 ? (
-              <div style={{ color: "var(--muted)", fontSize: 14 }}>{t("pos.heldEmpty")}</div>
-            ) : (
-              <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-                {heldList.map((h) => (
-                  <li
-                    key={h.id}
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: 8,
-                      alignItems: "center",
-                      padding: "8px 0",
-                      borderBottom: "1px solid var(--border)",
-                    }}
-                  >
-                    <span style={{ flex: "1 1 140px", fontSize: 14 }}>
-                      {h.label || `#${h.id.slice(0, 8)}`}
-                      <span style={{ color: "var(--muted)", marginInlineStart: 8 }}>
-                        {Number(h.subtotal).toFixed(2)} {currencyLabel} · {h.lineCount}{" "}
-                        {locale === "en" ? "lines" : "سطر"}
-                      </span>
-                    </span>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                      {h.user?.name || "—"}
-                    </span>
-                    <button type="button" className="btn-touch" style={{ background: "var(--accent)", color: "#fff" }} onClick={() => restoreHeld(h)}>
-                      {t("pos.heldRestore")}
-                    </button>
-                    <button type="button" className="btn-touch" style={{ background: "var(--danger)", color: "#fff" }} onClick={() => deleteHeld(h.id)}>
-                      {t("pos.heldDelete")}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <div style={{ fontWeight: 800, flex: "1 1 auto" }}>{t("pos.held.holdTitle")}</div>
+              <button
+                type="button"
+                className="btn-touch"
+                style={{ background: "var(--surface2)" }}
+                onClick={() => {
+                  loadHeldCarts();
+                  setHeldOpen(true);
+                }}
+                aria-haspopup="dialog"
+                data-testid="held-open-card"
+              >
+                {t("pos.held.open", { n: heldList.length })}
+              </button>
+            </div>
             <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
               <input
                 placeholder={t("pos.holdLabel")}

@@ -1,0 +1,66 @@
+/* fix-pos: till product search — touch-friendly results that stay open under the touch keyboard. */
+.pos-search.is-open { z-index: 45; }
+.pos-search .pos-search__menu {
+  display: flex;
+  flex-direction: column;
+  max-height: min(560px, 60vh); /* replaced by the measured room above the keyboard */
+  overflow: hidden;
+  padding: 0;
+}
+.pos-search .pos-search__head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface2);
+}
+[dir="rtl"] .pos-search .pos-search__head { padding: 4px 12px 4px 4px; }
+.pos-search .pos-search__count { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--muted); }
+.pos-search .pos-search__headbtn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pos-search .pos-search__close { font-size: 24px; line-height: 1; padding: 0; }
+.pos-search .pos-search__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+.pos-search .pos-search__option {
+  min-height: 60px;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 6px 10px;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.pos-search .pos-search__option + .pos-search__option { margin-top: 2px; }
+.pos-search .pos-search__option-name { font-size: 15px; }
+.pos-search .pos-search__option-meta { font-size: 13px; }
+.pos-search .pos-search__option-price { font-size: 15px; }
+.pos-search .pos-search__option-out { color: var(--danger); font-weight: 600; }
+@media (hover: none) {
+  .pos-search .pos-search__option:hover:not(.is-active) { background: transparent; }
+}
+@media (max-width: 480px) {
+  .pos-search .pos-search__option { grid-template-columns: 48px minmax(0, 1fr); }
+  .pos-search .pos-search__option-price { grid-column: 2; }
+}
+.pos-search .pos-search__option img { pointer-events: none; -webkit-user-drag: none; }
