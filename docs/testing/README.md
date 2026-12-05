@@ -198,5 +198,6 @@ Each feature has its own write-up in this folder:
 | Delete / remove staff, pet types & delivery setup without pop-ups (inline edit, delete), audit log filters and CSV | `users-setup-audit.md` |
 | Locations grouped by kind (shops first, no main choice for vans); grooming hours without overlaps, inline edit and delete | `locations-grooming-hours.md` |
 | "Sold by" units managed per organisation, uploaded extra product images, stock count & adjustment (add / reduce with a reason) | `units-images-stock-adjust.md` |
+| Read-only Stock report (replaces stock count & adjustment; manual stock changes removed), toasts on setup / stock screens, Add supplier form | `stock-report-toasts.md` |
 
 To explain access to the client, open **Setup & admin → Who sees what** in the staff app and print it.
