@@ -10,7 +10,10 @@ import { normalizeBarcode } from "../utils/barcode.js";
 import { scanBeep, useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
 import { CompanyHeader } from "../components/docs/CompanyHeader.jsx";
 import { DrawerSlip, OpenDrawerButton } from "../components/TillDrawer.jsx";
+import { ReceiptFooter, ReceiptHeaderLines } from "../components/docs/ReceiptParts.jsx";
+import { useReceiptSettings } from "../utils/receiptSettings.js";
 import { getMessage } from "../i18n/translations.js";
+import QuickSetupGuide from "../components/QuickSetupGuide.jsx";
 
 /**
  * fix-hw: Settings → Devices & till setup (admin / supervisor). Test print (EN / AR), cash drawer
@@ -21,10 +24,12 @@ import { getMessage } from "../i18n/translations.js";
 /** Test receipt in one language, whatever the screen language is. */
 function TestReceipt({ lang }) {
   const tr = (key) => getMessage(lang, key);
+  const rs = useReceiptSettings(); // fix-rcp: the test print shows the owner's header / footer too
   const now = new Date().toLocaleString(lang === "en" ? "en-GB" : "ar-QA", { timeZone: "Asia/Qatar" });
   return (
     <div className="inv" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} data-testid={`test-receipt-${lang}`}>
-      <CompanyHeader />
+      <CompanyHeader showLogo={rs.showLogo} />
+      <ReceiptHeaderLines settings={rs} locale={lang} />
       <h2 className="inv-title">{tr("hw.test.title")}</h2>
       <div className="inv-meta">
         <div><bdi>{now}</bdi></div>
@@ -49,6 +54,7 @@ function TestReceipt({ lang }) {
         <div>{tr("hw.test.grey")}</div>
         <div>{tr("hw.test.check")}</div>
       </div>
+      <ReceiptFooter settings={rs} code="TEST-0001" locale={lang} />
       <div style={{ textAlign: "center", fontWeight: 700, marginTop: 6 }}>{tr("hw.test.cut")}</div>
       <div className="inv-end" aria-hidden="true" />
     </div>
@@ -109,6 +115,9 @@ export default function Devices() {
     <div className="hw-devices" style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%" }}>
       <h1 style={{ margin: 0 }}>{t("hw.devices.title")}</h1>
       <p style={{ margin: 0, color: "var(--muted)", fontSize: 14 }}>{t("hw.devices.intro")}</p>
+
+      {/* fix-rcp: the short setup guide (docs/shop-quick-setup.md) as collapsible steps */}
+      <QuickSetupGuide />
 
       <section className="card hw-section" aria-labelledby="hw-printer">
         <h2 id="hw-printer">{t("hw.printer.title")}</h2>

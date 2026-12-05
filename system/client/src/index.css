@@ -4797,3 +4797,98 @@ html:not([data-theme="light"]) .accounts-kind--collect {
 }
 /* fix-hw: the floating calculator sits above the till's Pay dock, never on top of "Complete sale". */
 body:has(.pos-checkout-dock) .pos-calc { bottom: calc(128px + env(safe-area-inset-bottom, 0px)); }
+
+/* ---- fix-rcp: receipt content (Settings → Receipt content) + exact thermal page height ---- */
+.rcp-head-lines { text-align: center; font-size: 11px; line-height: 1.35; margin: -2px 0 8px; overflow-wrap: anywhere; }
+.rg-doc-biz .rcp-head-lines { text-align: start; margin: 4px 0 0; }
+.rcp-sku { font-size: 11px; opacity: 0.85; }
+.rcp-saved { text-align: center; font-weight: 700; margin-top: 8px; padding: 3px 4px; border: 1px dashed currentColor; }
+.rcp-foot { margin-top: 10px; display: grid; gap: 6px; text-align: center; overflow-wrap: anywhere; line-height: 1.35; }
+.rcp-foot-msg { font-weight: 700; }
+.rcp-foot-policy { font-size: 11px; text-align: start; }
+.rcp-barcode { display: block; width: 100%; max-width: 62mm; height: auto; margin: 2px auto 0; }
+.rcp-qr-wrap { display: grid; justify-items: center; gap: 2px; }
+.rcp-qr { display: block; width: 26mm; height: 26mm; }
+.rcp-qr-text { font-size: 11px; }
+.print-paper--thermal80 .rcp-head-lines,
+.print-paper--thermal58 .rcp-head-lines { text-align: center; font-size: 12px; }
+.print-invoice.print-paper--thermal80 .rcp-sku,
+.print-invoice.print-paper--thermal58 .rcp-sku,
+.print-invoice.print-paper--thermal80 .rcp-foot-policy,
+.print-invoice.print-paper--thermal58 .rcp-foot-policy,
+.print-invoice.print-paper--thermal80 .rcp-qr-text,
+.print-invoice.print-paper--thermal58 .rcp-qr-text { font-size: 11px !important; opacity: 1 !important; }
+.print-invoice.print-paper--thermal80 .rcp-saved,
+.print-invoice.print-paper--thermal58 .rcp-saved { border: 1px dashed #000 !important; }
+.print-invoice.print-paper--thermal58 .rcp-qr { width: 22mm; height: 22mm; }
+/* The cutter margin is added to the page height by utils/printDocument.js (CUT_MARGIN_MM), the same
+   for every receipt, instead of a spacer at the end of some receipts (that came on top of it). */
+.print-invoice.print-paper--thermal80 .inv-end,
+.print-invoice.print-paper--thermal58 .inv-end { height: 0 !important; }
+.print-invoice.rg-doc.rg-doc--thermal::after { height: 0 !important; }
+.print-invoice.print-paper--thermal80,
+.print-invoice.print-paper--thermal58 { padding-bottom: 0 !important; }
+/* Measuring before print (body.hw-measure): the area laid out as it prints. */
+body.hw-measure .hw-print-target .co-print-only,
+body.hw-measure .dashboard-print-area .co-print-only { display: flex !important; }
+body.hw-measure .dashboard-print-area .dashboard-print-hide,
+body.hw-measure .dashboard-print-area .dashboard-print-branch-filter { display: none !important; }
+body.hw-measure .dashboard-print-area.print-paper--thermal80,
+body.hw-measure .dashboard-print-area.print-paper--thermal58 { box-sizing: border-box !important; padding: 12px 16px 24px !important; }
+body.hw-measure .dashboard-print-area.print-paper--thermal80 { width: 80mm !important; max-width: 80mm !important; font-size: 10px !important; }
+body.hw-measure .dashboard-print-area.print-paper--thermal58 { width: 58mm !important; max-width: 58mm !important; font-size: 9px !important; }
+@media print {
+  /* Nothing may stretch the page beyond the receipt: no viewport / page heights on the root. */
+  html, body { height: auto !important; min-height: 0 !important; margin: 0 !important; }
+  body.hw-print-open .hw-print-target,
+  body.rg-doc-open .rg-doc-live { break-before: avoid !important; break-after: avoid !important; margin-top: 0 !important; margin-bottom: 0 !important; }
+  body.hw-print-open .dashboard-print-area.hw-print-target.print-paper--thermal80,
+  body.hw-print-open .dashboard-print-area.hw-print-target.print-paper--thermal58 { box-sizing: border-box !important; }
+}
+
+/* fix-rcp: Settings → Receipt content form */
+.rcp-settings .rcp-sub { margin: 16px 0 4px; font-size: 15px; }
+.rcp-settings .rcp-hint { font-size: 12px; color: var(--muted); margin: 0; }
+.rcp-pairs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.rcp-pairs label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rcp-pairs textarea, .rcp-pairs input { width: 100%; box-sizing: border-box; min-height: 44px; }
+.rcp-pairs textarea { min-height: 76px; resize: vertical; }
+.rcp-toggles { display: grid; gap: 4px 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: 6px 0; }
+.rcp-toggles label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.rcp-toggles input[type="checkbox"] { width: 22px; height: 22px; flex: 0 0 auto; }
+.rcp-select-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.rcp-select-row label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; min-width: 0; }
+.rcp-select-row select { min-height: 44px; width: 100%; }
+.rcp-titles { width: 100%; border-collapse: collapse; }
+.rcp-titles th, .rcp-titles td { padding: 4px; text-align: start; vertical-align: middle; }
+.rcp-titles input { width: 100%; box-sizing: border-box; min-height: 44px; }
+.rcp-titles-wrap { overflow-x: auto; }
+.rcp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.rcp-previews { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.rcp-previews figure { margin: 0; min-width: 0; }
+.rcp-previews figcaption { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.rcp-preview-box { background: #fff; color: #111; border: 1px solid var(--border); border-radius: 8px; padding: 8px; box-sizing: border-box; overflow: hidden; }
+.rcp-preview-box .print-invoice { position: static !important; margin: 0 auto !important; }
+.rcp-preview-a4 { flex: 1 1 420px; }
+.rcp-preview-a4 .print-invoice { max-width: 190mm; padding: 4mm; }
+@media (max-width: 600px) {
+  .rcp-titles thead { display: none; }
+  .rcp-titles tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .rcp-titles td:first-child { grid-column: 1 / -1; font-weight: 700; }
+}
+
+/* fix-rcp: Settings → Devices quick setup guide (collapsible steps) */
+.rcp-guide { display: grid; gap: 8px; }
+.rcp-guide details { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.rcp-guide summary { cursor: pointer; padding: 12px 14px; min-height: 44px; box-sizing: border-box; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.rcp-guide details > div { padding: 0 14px 12px; }
+.rcp-guide ul, .rcp-guide ol { margin: 4px 0; padding-inline-start: 22px; display: grid; gap: 4px; }
+.rcp-guide code { font-size: 12px; overflow-wrap: anywhere; direction: ltr; unicode-bidi: isolate; }
+.rcp-guide .rcp-kbd { font-family: ui-monospace, monospace; font-size: 12px; background: var(--surface2); padding: 1px 4px; border-radius: 4px; }
+/* fix-rcp: no paragraph / block margin below the last line of a thermal receipt (blank paper) */
+.print-invoice.print-paper--thermal80 > :last-child,
+.print-invoice.print-paper--thermal58 > :last-child,
+.print-invoice.print-paper--thermal80 .inv > :last-child,
+.print-invoice.print-paper--thermal58 .inv > :last-child { margin-bottom: 0 !important; }
+.print-invoice.rg-doc.rg-doc--thermal p { margin: 4px 0 !important; }
+body.hw-measure .dashboard-print-area .recharts-responsive-container { min-height: 200px !important; }

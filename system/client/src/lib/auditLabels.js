@@ -46,6 +46,8 @@ const ACTIONS = {
   COMPANY_LOGO_REMOVE: ["حذف شعار الشركة", "Company logo removed"],
   COMPANY_LOGO_UPLOAD: ["رفع شعار الشركة", "Company logo uploaded"],
   COMPANY_PROFILE_UPDATE: ["تعديل ملف الشركة", "Company profile updated"],
+  // fix-rcp: Settings → Receipt content
+  RECEIPT_SETTINGS_UPDATE: ["تعديل محتوى الإيصال", "Receipt content updated"],
   COUPON_BATCH_CREATE: ["إنشاء دفعة قسائم", "Coupon batch created"],
   COUPON_BATCH_EXPORT: ["تصدير دفعة قسائم", "Coupon batch exported"],
   COUPON_BATCH_UPDATE: ["تعديل دفعة قسائم", "Coupon batch updated"],
@@ -187,6 +189,8 @@ const TYPES = {
   // fix-inv
   StockAdjustment: ["تعديل مخزون", "Stock adjustment"],
   SaleUnit: ["وحدة بيع", "Sale unit"],
+  // fix-rcp
+  ReceiptSettings: ["محتوى الإيصال", "Receipt content"],
 };
 
 const words = (code) => {

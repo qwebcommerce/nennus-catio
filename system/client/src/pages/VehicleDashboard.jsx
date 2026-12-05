@@ -293,11 +293,12 @@ export function ReturnCard({ row, options, onChanged, setError, driverMode = fal
       {printing && detail ? (
         <SimpleReceipt
           docKey="van-return-note"
+          kind="vanReturn"
           title={t("co.vanReturnNote")}
           reference={row.reference}
           date={row.collectedAt}
           facts={[
-            [t("vr.customer"), row.customerName || row.customerPhone || "—"],
+            [t("vr.customer"), row.customerName || row.customerPhone || "—", "", "customer"],
             [t("vr.collectedBy"), personName(row.collectedBy, locale)],
             [t("co.status"), t(`vr.status.${row.status}`)],
             row.status === "RECEIVED" ? [t("vr.receivedAt"), `${branchDisplayName(row.receivedBranch, locale)} · ${formatDateTime(row.receivedAt, locale)}`] : null,

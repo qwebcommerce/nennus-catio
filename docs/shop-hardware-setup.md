@@ -31,8 +31,11 @@ sale)" prints a small slip.
    Turn **off** "Let Windows manage my default printer".
 3. Printer → **Printing preferences** (and *typically* also **Printer properties → Device Settings /
    Advanced**):
-   - **Paper size**: 80 mm roll — *typically* "80(72.1) x 3276 mm", "80 x 297 mm" or
-     "72mm x Receipt". Pick the longest 80 mm roll size.
+   - **Paper size**: 80 mm **receipt** size — *typically* "80mm x Receipt" / "72mm x Receipt"
+     (variable length, ends where the receipt ends) or "80 x 297 mm". Do **not** pick A4 or the
+     longest roll size ("80(72.1) x 3276 mm") unless the driver also has a paper-saving / "reduce blank"
+     option that is on: Windows may feed the whole page length of blank paper after every receipt.
+     Short version of this guide: `shop-quick-setup.md`.
    - **Margins**: none / 0.
    - **Cut**: *typically* "Paper cut" / "Cut at end of document" / "Cutter: Partial cut" → **on, at
      end of document** (not "per page").

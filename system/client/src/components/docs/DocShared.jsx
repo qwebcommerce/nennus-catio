@@ -45,15 +45,17 @@ export function qtyText(l, n, t) {
  * Company block (fix-co: the company profile — logo, name, address, contact; components/docs/CompanyHeader.jsx),
  * title, reference and the printed-on time. `business` is the profile copy a document API sent along.
  */
-export function DocHeader({ title, reference, business, date }) {
+export function DocHeader({ title, reference, business, date, showLogo = true, below = null }) {
   const { t, locale } = useI18n();
   return (
     <header className="rg-doc-head">
       <div className="rg-doc-biz">
-        <CompanyHeader profile={business} />
+        <CompanyHeader profile={business} showLogo={showLogo} />
+        {/* fix-rcp: receipts add the extra header lines from Settings → Receipt content */}
+        {below}
       </div>
       <div className="rg-doc-title">
-        <h2>{title}</h2>
+        <h2 data-testid="receipt-title">{title}</h2>
         {reference ? <div className="rg-doc-ref" data-testid="doc-ref">{reference}</div> : null}
         {date ? <div>{t("doc.date")}: {formatDate(date, locale)}</div> : null}
         <div className="rg-doc-small">{t("doc.printedOn")} {formatDateTime(new Date(), locale)}</div>
