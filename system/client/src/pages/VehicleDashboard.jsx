@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, isStaleEdit } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
 import { branchDisplayName } from "../utils/displayLabels.js";
 import { formatDate, formatDateTime, qatarYmd } from "../utils/qatarDate.js";
 import StockLineEditor, { baseQuantity, productName, readProofFile, unitLabel, variantName } from "../components/StockLineEditor.jsx";
@@ -395,6 +396,7 @@ export function ReturnCard({ row, options, onChanged, setError, driverMode = fal
 export function DamagedList({ rows, onChanged, setError }) {
   const { t, locale } = useI18n();
   const { isOrgOwner } = useAuth();
+  const { showToast } = useToast();
   const [active, setActive] = useState(null);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("CASH");
@@ -408,9 +410,14 @@ export function DamagedList({ rows, onChanged, setError }) {
       setActive(null);
       setAmount("");
       setNote("");
+      // fix-ops: the outcome also shows the app's toast.
+      const name = `${productName(row.product, locale)}${row.variant ? ` · ${variantName(row.variant, locale)}` : ""}`;
+      showToast(t(path === "sell" ? "ops.damaged.sold" : "ops.damaged.writtenOff", { name }), "success");
       await onChanged();
     } catch (x) {
-      setError(isStaleEdit(x) ? t("common.staleEdit") : x.message);
+      const text = isStaleEdit(x) ? t("common.staleEdit") : x.message;
+      setError(text);
+      showToast(text, "error");
     } finally {
       setBusy(false);
     }

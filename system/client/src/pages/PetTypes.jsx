@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api, editErrorMessage, isStaleEdit } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
 import UxDialog from "../components/UxDialog.jsx";
 
 const inp = { width: "100%", boxSizing: "border-box", minWidth: 0 };
@@ -51,6 +52,7 @@ function bodyOf(kind, d) {
 
 export default function PetTypes() {
   const { t, locale } = useI18n();
+  const { showToast } = useToast();
   const [rows, setRows] = useState([]);
   const [form, setForm] = useState({ name: "", nameEn: "" });
   const [areas, setAreas] = useState([]);
@@ -82,10 +84,13 @@ export default function PetTypes() {
   };
   // NFR-13: every edit sends the version it was loaded at; a stale copy is reloaded.
   const fail = (e) => {
-    setMsg(editErrorMessage(e, t));
+    const text = editErrorMessage(e, t);
+    setMsg(text);
+    showToast(text, "error");
     if (isStaleEdit(e)) load().catch(() => {});
   };
-  const done = (text = t("shop.saved")) => { setMsg(text); return load(); };
+  // fix-ops: success is the app's toast (as in Settings); failures stay at the top as an alert too.
+  const done = (text = t("shop.saved")) => { setMsg(""); showToast(text, "success"); return load(); };
   useEffect(() => { load().catch((e) => setMsg(e.message)); }, []);
 
   const label = (kind, row) => {
@@ -94,7 +99,9 @@ export default function PetTypes() {
   };
 
   const toggle = (kind, row) =>
-    api(`${PATHS[kind]}/${row.id}`, { method: "PATCH", body: { isActive: row.isActive === false, version: row.version } }).then(() => done()).catch(fail);
+    api(`${PATHS[kind]}/${row.id}`, { method: "PATCH", body: { isActive: row.isActive === false, version: row.version } })
+      .then(() => done(t(row.isActive === false ? "ops.setup.activated" : "ops.setup.deactivated", { name: label(kind, row) })))
+      .catch(fail);
 
   const startEdit = (kind, row) => { setMsg(""); setEdit({ kind, id: row.id, version: row.version, draft: draftOf(kind, row), error: "", busy: false }); };
   const cancelEdit = () => setEdit(null);
@@ -109,7 +116,7 @@ export default function PetTypes() {
     try {
       await api(`${PATHS[edit.kind]}/${edit.id}`, { method: "PATCH", body: { ...bodyOf(edit.kind, edit.draft), version: edit.version } });
       setEdit(null);
-      await done();
+      await done(t("ops.setup.saved", { name: label(edit.kind, { ...edit.draft }) || "" }));
     } catch (e) {
       if (isStaleEdit(e)) {
         // Someone else changed it: show the notice, close the editor and load the latest values.
@@ -144,7 +151,7 @@ export default function PetTypes() {
         // "Deactivate instead"
         await api(`${PATHS[kind]}/${row.id}`, { method: "PATCH", body: { isActive: false, version: row.version } });
         setDel(null);
-        await done();
+        await done(t("ops.setup.deactivated", { name: label(kind, row) }));
       } else {
         await api(`${PATHS[kind]}/${row.id}`, { method: "DELETE" });
         setDel(null);
@@ -238,8 +245,8 @@ export default function PetTypes() {
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <h1>{t("shop.catalogueSetup")}</h1>
-      {msg ? <div role="status" className="card" data-testid="setup-msg" style={{ padding: "8px 12px" }}>{msg}</div> : null}
-      <form className="card" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setMsg(""); api("/api/pet-types", { method: "POST", body: form }).then(() => { setForm({ name: "", nameEn: "" }); return done(t("setup.added")); }).catch(fail); }}>
+      {msg ? <div role="alert" className="vr-alert" data-testid="setup-msg">{msg}</div> : null}
+      <form className="card" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setMsg(""); api("/api/pet-types", { method: "POST", body: form }).then(() => { setForm({ name: "", nameEn: "" }); return done(t("ops.setup.added", { name: locale === "en" ? form.nameEn || form.name : form.name || form.nameEn })); }).catch(fail); }}>
         <strong>{t("products.petTypes")}</strong>
         <div style={grid}>
           <input style={inp} required aria-label={t("products.nameArField")} placeholder={t("products.nameArField")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -248,7 +255,7 @@ export default function PetTypes() {
         </div>
         {rows.map((row) => rowView("pet", row, `${row.name} · ${row.nameEn || ""}`))}
       </form>
-      <form className="card" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setMsg(""); api("/api/delivery-setup/areas", { method: "POST", body: { ...area, fee: Number(area.fee) } }).then(() => { setArea(emptyArea); return done(t("setup.added")); }).catch(fail); }}>
+      <form className="card" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setMsg(""); api("/api/delivery-setup/areas", { method: "POST", body: { ...area, fee: Number(area.fee) } }).then(() => { setArea(emptyArea); return done(t("ops.setup.added", { name: locale === "en" ? area.nameEn || area.name : area.name || area.nameEn })); }).catch(fail); }}>
         <strong>{t("shop.area")}</strong>
         <div style={grid}>
           <label style={fld}><span>{t("products.nameArField")}</span><input style={inp} required value={area.name} onChange={(e) => setArea({ ...area, name: e.target.value })} /></label>
@@ -261,7 +268,7 @@ export default function PetTypes() {
         </div>
         {areas.map((row) => rowView("area", row, `${row.city ? `${row.city} · ` : ""}${label("area", row)} · ${Number(row.fee).toFixed(2)}${row.zone ? ` · ${t("dsp.zone")}: ${row.zone}` : ""}`))}
       </form>
-      <form className="card" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setMsg(""); api("/api/delivery-setup/windows", { method: "POST", body: { ...windowForm, seats: Number(windowForm.seats), weekday: windowForm.weekday === "" ? null : Number(windowForm.weekday) } }).then(() => { setWindowForm(emptyWindow); return done(t("setup.added")); }).catch(fail); }}>
+      <form className="card" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setMsg(""); api("/api/delivery-setup/windows", { method: "POST", body: { ...windowForm, seats: Number(windowForm.seats), weekday: windowForm.weekday === "" ? null : Number(windowForm.weekday) } }).then(() => { setWindowForm(emptyWindow); return done(t("ops.setup.added", { name: locale === "en" ? windowForm.labelEn || windowForm.label : windowForm.label || windowForm.labelEn })); }).catch(fail); }}>
         <strong>{t("shop.window")}</strong>
         <div style={grid}>
           <label style={fld}><span>{t("products.nameArField")}</span><input style={inp} required value={windowForm.label} onChange={(e) => setWindowForm({ ...windowForm, label: e.target.value })} /></label>
