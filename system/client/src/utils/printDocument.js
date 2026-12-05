@@ -37,9 +37,14 @@ function ready(img) {
   });
 }
 
-export async function imagesReady(timeoutMs = 3000) {
+export async function imagesReady(timeoutMs = 3000, { fonts: waitFonts = false } = {}) {
   const imgs = [...document.querySelectorAll(PRINTABLE)];
-  const fonts = document.fonts?.ready ? Promise.resolve(document.fonts.ready).catch(() => undefined) : Promise.resolve();
+  // Thermal receipts are measured for the page height: web fonts still loading (e.g. no internet on
+  // the till) delay that print by at most 800 ms. A4 pages do not depend on it.
+  const fonts =
+    waitFonts && document.fonts?.status === "loading"
+      ? Promise.race([Promise.resolve(document.fonts.ready).catch(() => undefined), new Promise((r) => setTimeout(r, 800))])
+      : Promise.resolve();
   await Promise.race([Promise.all([...imgs.map(ready), fonts]), new Promise((r) => setTimeout(r, timeoutMs))]);
 }
 
@@ -162,14 +167,13 @@ export function prepareThermalPrint(el, heightPx = null) {
 export async function measureAndPrepare(el) {
   if (!el) return () => {};
   document.body.classList.add("hw-measure");
-  await nextFrame();
-  // Charts (reports) resize a little later; receipts are laid out the same on screen and on paper.
+  // Measuring forces a synchronous layout, so receipts need no wait. Charts (reports) resize a little later.
   let heightPx = null;
   if (el.classList.contains("dashboard-print-area") && isThermal(el)) {
+    await nextFrame();
     await new Promise((r) => setTimeout(r, 200));
     heightPx = await heightInPageFrame(el, el.classList.contains("print-paper--thermal58") ? 58 : 80);
   }
-  await nextFrame();
   const undo = prepareThermalPrint(el, heightPx);
   return () => {
     undo();
@@ -191,8 +195,10 @@ export async function printDocument({ delayMs = 0, timeoutMs = 3000 } = {}) {
   let undo = () => {};
   try {
     if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
-    await imagesReady(timeoutMs);
-    undo = await measureAndPrepare(activePrintTarget());
+    let target = activePrintTarget();
+    await imagesReady(timeoutMs, { fonts: !!target && isThermal(target) });
+    target = activePrintTarget() || target;
+    undo = await measureAndPrepare(target);
     printCount += 1;
     window.dispatchEvent(new CustomEvent("app-print", { detail: { n: printCount } }));
     window.print();

@@ -32,7 +32,7 @@ In our code:
    each receipt (and trailing paragraph margins): 10–15 mm blank per receipt. Now content + one 5 mm
    cutter margin for every template (measured: 5.2–6.5 mm blank).
 3. **Measurement could differ from the print.** Web fonts were not awaited and print-only parts
-   (`co-print-only`, `dashboard-print-hide`) were measured in their screen state. Now fonts are awaited
+   (`co-print-only`, `dashboard-print-hide`) were measured in their screen state. Now fonts still loading are awaited (at most 800 ms)
    and the area is measured with `body.hw-measure` (print-only parts shown, screen-only hidden).
 4. **A4 documents outside the document viewer** (B2B docs, coupon sheet, A4 reprints) printed with
    `visibility:hidden` on the rest of the page, which still takes space → blank extra pages. They now
