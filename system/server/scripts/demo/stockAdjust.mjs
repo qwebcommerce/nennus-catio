@@ -15,8 +15,10 @@ export function planStockAdjustDemo(h) {
 
   // fix-wo: two stock write-offs (the only manual way to reduce stock), so the Write-offs list, the
   // stock report movements, the GL (5500) and the audit log have examples.
+  // At the shop and only from well-stocked items, so the warehouse stock the sales orders, B2B notes
+  // and transfers plan with is never touched.
   const pick = (where) =>
-    S.items.find((x) => x.takesStock && !x.isHouse && x.sellBy !== "WEIGHT" && !x.variantId && onHand(S, where, x) >= 6);
+    S.items.find((x) => x.takesStock && !x.isHouse && x.sellBy !== "WEIGHT" && !x.variantId && onHand(S, where, x) >= 12);
   const writeOff = (day, time, label, where, quantity, reasonCode, note) =>
     at(day, time, `write off (${label})`, async () => {
       const it = where && pick(where);
@@ -26,6 +28,6 @@ export function planStockAdjustDemo(h) {
       }, owner, { raw: true });
       if (r.status === 201) addStock(S, where, it, -quantity);
     });
-  writeOff(-6, "18:10", "damaged", L.warehouse || L.shop, 1, "DAMAGED", "Torn bag found while unpacking");
+  writeOff(-6, "18:10", "damaged", L.shop || L.warehouse, 1, "DAMAGED", "Torn bag found while unpacking");
   writeOff(-2, "19:25", "expired", L.shop || L.warehouse, 2, "EXPIRED", "Past the best-before date");
 }
