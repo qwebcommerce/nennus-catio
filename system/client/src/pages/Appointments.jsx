@@ -348,15 +348,16 @@ export default function Appointments() {
         {printBooking ? (
           <SimpleReceipt
             docKey="booking-receipt"
+            kind="booking"
             title={t("co.bookingReceipt")}
             reference={printBooking.reference || String(printBooking.id).slice(-8).toUpperCase()}
             date={printBooking.startAt}
             facts={[
               [t("co.time"), `${qatarTime(printBooking.startAt, locale)} - ${qatarTime(printBooking.endAt, locale)}`],
-              [t("co.customer"), `${printBooking.customer?.name || t("appointments.walkIn")}${printBooking.customer?.phone ? ` · ${printBooking.customer.phone}` : ""}`],
+              [t("co.customer"), `${printBooking.customer?.name || t("appointments.walkIn")}${printBooking.customer?.phone ? ` · ${printBooking.customer.phone}` : ""}`, "", "customer"],
               printBooking.petName ? [t("co.pet"), printBooking.petName] : null,
               [t("co.status"), statusLabel("booking", printBooking.status, locale)],
-              [t("co.paid"), `${Number(printBooking.amountPaid || 0).toFixed(2)} ${t("common.currency")}`],
+              [t("co.paid"), `${Number(printBooking.amountPaid || 0).toFixed(2)} ${t("common.currency")}`, "", "payment"],
             ]}
             lines={[{ name: (locale === "en" ? printBooking.service?.nameEn || printBooking.service?.name : printBooking.service?.name) || "—", qty: 1, amount: printBooking.amount }]}
             total={printBooking.amount}

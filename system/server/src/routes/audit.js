@@ -19,7 +19,7 @@ export const AUDIT_CATEGORIES = [
   { key: "sales", match: ["SALE_", "REFUND_", "ONLINE_REFUND", "ORDER_STATUS", "SALES_ORDER_", "B2B_", "COUPON_", "PROMOTION_", "PAYMENT_", "CUSTOMER_", "RELOCATION_", "BOOKING_", "GROOMING_"] },
   { key: "stock", match: ["STOCK_", "INVENTORY_", "PURCHASE_", "VAN_RETURN_", "DAMAGED_STOCK_", "LOW_STOCK_", "PRODUCT_", "CATALOG_", "CATEGORY_", "SUBCATEGORY_"] },
   { key: "users", match: ["USER_", "STAFF_", "PERMISSIONS_"] },
-  { key: "settings", match: ["ORG_SETTINGS_", "COMPANY_", "BRANCH_", "DELIVERY_", "PET_TYPE_", "VEHICLE_", "AUDIT_EXPORT"] },
+  { key: "settings", match: ["ORG_SETTINGS_", "COMPANY_", "RECEIPT_", "BRANCH_", "DELIVERY_", "PET_TYPE_", "VEHICLE_", "AUDIT_EXPORT"] },
 ];
 const CATEGORY_KEYS = AUDIT_CATEGORIES.map((c) => c.key);
 /** Journal postings (PostingAudit rows) appear in the list as this action, in the Accounting group. */
@@ -158,6 +158,24 @@ async function postingWhere(req, f) {
   return { AND: and };
 }
 
+/**
+ * fix-wo: the value of a stock write-off is in its audit details; staff without Costs → view get the
+ * row without the unit cost and value.
+ */
+const COST_META_ACTIONS = new Set(["STOCK_WRITE_OFF"]);
+async function costSafeRows(req, rows) {
+  if (!rows.some((r) => COST_META_ACTIONS.has(r.action) && r.meta) || (await hasModule(req, "costs", "view"))) return rows;
+  return rows.map((r) => {
+    if (!COST_META_ACTIONS.has(r.action) || !r.meta) return r;
+    try {
+      const { unitCost: _c, value: _v, ...rest } = JSON.parse(r.meta);
+      return { ...r, meta: JSON.stringify(rest) };
+    } catch {
+      return { ...r, meta: null };
+    }
+  });
+}
+
 const userSel = { select: { id: true, name: true, nameEn: true, email: true, removedAt: true } };
 const branchSel = { select: { id: true, name: true, nameEn: true } };
 
@@ -192,7 +210,7 @@ async function auditPage(req, f) {
     }));
   }
   const merged = [...logs, ...postRows].sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-  const rows = merged.slice(0, f.limit).map((r) => ({ ...r, category: auditCategoryOf(r.action) }));
+  const rows = (await costSafeRows(req, merged.slice(0, f.limit))).map((r) => ({ ...r, category: auditCategoryOf(r.action) }));
   const last = rows[rows.length - 1];
   return { rows, nextCursor: merged.length > f.limit && last ? encodeCursor(last.createdAt, last.id) : null };
 }
@@ -209,7 +227,7 @@ router.get("/", async (req, res) => {
     take: f.limit,
     include: { user: { select: { id: true, name: true, email: true } }, branch: { select: { id: true, name: true } } },
   });
-  res.json(rows);
+  res.json(await costSafeRows(req, rows));
 });
 
 /** fix-ux: filtered, keyset-paged list: { rows, nextCursor }. */

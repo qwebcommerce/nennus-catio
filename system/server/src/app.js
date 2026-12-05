@@ -34,6 +34,10 @@ import petTypeRoutes from "./routes/petTypes.js";
 // fix-inv: "Sold by" units and stock adjustments (docs/testing/units-images-stock-adjust.md)
 import saleUnitRoutes from "./routes/saleUnits.js";
 import stockAdjustmentRoutes from "./routes/stockAdjustments.js";
+// fix-ops: read-only stock report (docs/testing/stock-report-toasts.md)
+import stockReportRoutes from "./routes/stockReport.js";
+// fix-wo: stock write-off (damaged, expired, lost, theft, in-store use; reduce only)
+import stockWriteOffRoutes from "./routes/stockWriteOffs.js";
 import purchaseOrderRoutes from "./routes/purchaseOrders.js";
 import shopRoutes from "./routes/shop.js";
 import groomingShopRoutes from "./routes/groomingShop.js";
@@ -59,6 +63,8 @@ import pendingRoutes from "./routes/pending.js";
 // fix-rg: printable documents (purchase orders, vouchers, sales-order receipts / delivery notes)
 import documentRoutes from "./routes/documents.js";
 import companyProfileRoutes from "./routes/companyProfile.js";
+// fix-rcp: receipt content (header / footer, titles, toggles)
+import receiptSettingsRoutes from "./routes/receiptSettings.js";
 import tillRoutes from "./routes/till.js";
 import fileRoutes, { businessFileDownloads } from "./routes/files.js";
 import purchaseOrderExtraRoutes from "./routes/purchaseOrderExtras.js";
@@ -195,6 +201,10 @@ app.use("/api/pet-types", petTypeRoutes);
 // fix-inv
 app.use("/api/sale-units", saleUnitRoutes);
 app.use("/api/stock-adjustments", stockAdjustmentRoutes);
+// fix-ops
+app.use("/api/stock-report", stockReportRoutes);
+// fix-wo: stock write-off (docs/testing/stock-write-off.md)
+app.use("/api/stock-writeoffs", stockWriteOffRoutes);
 app.use("/api/purchase-orders", purchaseOrderExtraRoutes);
 app.use("/api/purchase-orders", purchaseOrderRoutes);
 app.use("/api/sales-orders", salesOrderRoutes);
@@ -205,6 +215,8 @@ app.use("/api/pending", pendingRoutes);
 app.use("/api/documents", documentRoutes);
 // fix-co: company profile + logo on every receipt (docs/testing/company-profile-receipts.md)
 app.use("/api/company-profile", companyProfileRoutes);
+// fix-rcp: receipt content (docs/testing/receipt-settings.md)
+app.use("/api/receipt-settings", receiptSettingsRoutes);
 // fix-hw: till hardware — "open drawer (no sale)" with an audit entry (docs/shop-hardware-setup.md)
 app.use("/api/till", tillRoutes);
 app.use("/api/files", fileRoutes);

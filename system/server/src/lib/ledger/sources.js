@@ -770,7 +770,9 @@ SOURCES.STOCK_MOVEMENT = {
       WHERE m."organizationId" = $1 AND m.reason = 'ADJUSTMENT' AND ${np("STOCK_MOVEMENT", "m.id", "'ADJUST'")}`,
   ],
   async load(tx, ids) {
-    const rows = await tx.stockMovement.findMany({ where: { id: { in: ids } }, select: { id: true, productId: true, variantId: true, branchId: true, quantityDelta: true, note: true, createdAt: true, product: { select: { name: true, nameEn: true, sellBy: true, cost: true } }, variant: { select: { cost: true } } } });
+    const rows = await tx.stockMovement.findMany({ where: { id: { in: ids } }, select: { id: true, productId: true, variantId: true, branchId: true, quantityDelta: true, note: true, createdAt: true, product: { select: { name: true, nameEn: true, sellBy: true, cost: true } }, variant: { select: { cost: true } },
+      // fix-wo: a stock write-off keeps the value it was written off at (average cost at that moment).
+      stockAdjustment: { select: { source: true, value: true, reasonCode: true } } } });
     const inv = await tx.inventory.findMany({ where: { OR: rows.filter((r) => !r.variantId).map((r) => ({ productId: r.productId, branchId: r.branchId })) }, select: { productId: true, branchId: true, unitCost: true } });
     const vs = rows.some((r) => r.variantId)
       ? await tx.variantStock.findMany({ where: { OR: rows.filter((r) => r.variantId).map((r) => ({ variantId: r.variantId, branchId: r.branchId })) }, select: { variantId: true, branchId: true, unitCost: true } })
@@ -779,10 +781,27 @@ SOURCES.STOCK_MOVEMENT = {
     return rows.map((r) => ({ ...r, unitCost: cost.get(r.variantId ? `v:${r.variantId}:${r.branchId}` : `p:${r.productId}:${r.branchId}`) ?? (r.variantId ? r.variant?.cost : r.product?.cost) ?? 0 }));
   },
   async build(item, m) {
-    const value = lineAmount(d(m.unitCost), Math.abs(m.quantityDelta), m.product?.sellBy);
+    // fix-wo: a write-off posts the value saved with it (Dr Stock adjustments 5500 / Cr Inventory).
+    const writeOff = m.stockAdjustment?.source === "WRITE_OFF" && m.stockAdjustment.value != null;
+    const value = writeOff ? d(m.stockAdjustment.value) : lineAmount(d(m.unitCost), Math.abs(m.quantityDelta), m.product?.sellBy);
     const signed = m.quantityDelta > 0 ? value : -value;
     const opening = String(m.note || "").trim().toLowerCase() === "opening stock";
     const name = m.product?.name || "";
+    if (writeOff) {
+      return [{
+        sourceType: "STOCK_MOVEMENT",
+        sourceId: m.id,
+        event: "ADJUST",
+        eventDate: m.createdAt,
+        branchId: m.branchId,
+        description: `شطب مخزون ${name}`,
+        descriptionEn: `Stock write-off ${m.product?.nameEn || name}`,
+        lines: [
+          { key: "INVENTORY", debit: signed, branchId: m.branchId },
+          { key: "STOCK_ADJUSTMENTS", credit: signed, branchId: m.branchId },
+        ],
+      }];
+    }
     return [{
       sourceType: "STOCK_MOVEMENT",
       sourceId: m.id,

@@ -2,6 +2,8 @@ import React from "react";
 import { useI18n } from "../context/LanguageContext.jsx";
 import { branchDisplayName } from "../utils/displayLabels.js";
 import { CompanyHeader } from "./docs/CompanyHeader.jsx";
+import { ReceiptFooter, ReceiptHeaderLines } from "./docs/ReceiptParts.jsx";
+import { receiptTitle, useReceiptSettings } from "../utils/receiptSettings.js";
 
 const PAY_KEYS = {
   CASH: "payment.cash",
@@ -17,14 +19,16 @@ const PAY_KEYS = {
  */
 export function PaymentReceiptPrint({ txn }) {
   const { t, locale } = useI18n();
+  const rs = useReceiptSettings(); // fix-rcp: Settings → Receipt content
   if (!txn) return null;
   const loc = locale === "en" ? "en-US" : "ar-SA";
 
   return (
     <div>
       {/* fix-co: company block + logo on every receipt */}
-      <CompanyHeader />
-      <h2 style={{ margin: "0 0 16px", fontSize: 22 }}>{t("accounts.collectionReceipt")}</h2>
+      <CompanyHeader showLogo={rs.showLogo} />
+      <ReceiptHeaderLines settings={rs} />
+      <h2 style={{ margin: "0 0 16px", fontSize: 22 }} data-testid="receipt-title">{receiptTitle(rs, "account", locale, t("accounts.collectionReceipt"))}</h2>
       <div style={{ marginBottom: 12, fontSize: 13, lineHeight: 1.6 }}>
         <div style={{ fontWeight: 700 }}>
           {txn.branch ? branchDisplayName(txn.branch, locale) : "—"}
@@ -32,15 +36,17 @@ export function PaymentReceiptPrint({ txn }) {
         <div>
           {t("invoice.date")} {new Date(txn.createdAt).toLocaleString(loc)}
         </div>
-        <div>
-          {t("invoice.payment")} {t(PAY_KEYS[txn.paymentMethod] || "payment.cash")}
-        </div>
-        {txn.customer?.name ? (
+        {rs.showPayments ? (
+          <div>
+            {t("invoice.payment")} {t(PAY_KEYS[txn.paymentMethod] || "payment.cash")}
+          </div>
+        ) : null}
+        {txn.customer?.name && rs.showCustomer ? (
           <div>
             {t("invoice.customer")} {txn.customer.name}
           </div>
         ) : null}
-        {txn.user?.name ? (
+        {txn.user?.name && rs.showCashier ? (
           <div>
             {t("invoice.cashier")} {txn.user.name}
           </div>
@@ -59,6 +65,8 @@ export function PaymentReceiptPrint({ txn }) {
       <div style={{ marginTop: 16, fontWeight: 800, fontSize: 18 }}>
         {t("invoice.total")} {Number(txn.amount ?? 0).toFixed(2)} {t("common.currency")}
       </div>
+      {/* no receipt number is printed on a collection receipt, so no barcode / QR */}
+      <ReceiptFooter settings={rs} code={null} />
     </div>
   );
 }

@@ -542,14 +542,9 @@ function ProductsMain() {
         showToast(t("products.toastCreated"), "success");
       } else if (formMode === "edit" && editId) {
         const bid = activeBranchId;
-        const reason = String(form.stockReason || "").trim();
         const savedVariants = (form.variants || []).filter((v) => v.id);
-        // Ask for the stock-change reason before saving anything: otherwise the product is saved,
-        // the form keeps its old version and the next "Save" is refused as someone else's edit.
-        const stockEdited = bid && (savedVariants.length
-          ? savedVariants.some((v) => String(v.stock) !== String(v.stockOriginal))
-          : String(form.stock) !== String(form.stockOriginal));
-        if (stockEdited && !reason) throw new Error(t("products.stockReasonRequired"));
+        // fix-ops: stock on hand is read-only here (it changes only through purchases, transfers,
+        // damaged stock, sales and returns); only the low-stock level is saved per location.
         const saved = await api(`/api/products/${editId}`, {
           method: "PATCH",
           body: { ...catalogBody, version: form.version },
@@ -559,20 +554,14 @@ function ProductsMain() {
         if (bid && savedVariants.length) {
           // Stock and low-stock level are kept per variant at this location (FR-17, FR-92).
           for (const v of savedVariants) {
-            const body = {};
-            if (String(v.stock) !== String(v.stockOriginal)) body.quantity = Number(v.stock);
-            if (String(v.minStockLevel) !== String(v.minOriginal)) body.minStockLevel = Number(v.minStockLevel);
-            if (body.quantity !== undefined && !reason) throw new Error(t("products.stockReasonRequired"));
-            if (Object.keys(body).length) {
-              await api(`/api/inventory/variants/${v.id}/${bid}`, { method: "PATCH", body: { ...body, reason } });
+            if (String(v.minStockLevel) !== String(v.minOriginal)) {
+              await api(`/api/inventory/variants/${v.id}/${bid}`, { method: "PATCH", body: { minStockLevel: Number(v.minStockLevel) } });
             }
           }
         } else if (bid) {
-          const stockChanged = String(form.stock) !== String(form.stockOriginal);
-          if (stockChanged && !reason) throw new Error(t("products.stockReasonRequired"));
           await api(`/api/inventory/${editId}/${bid}`, {
             method: "PATCH",
-            body: { ...(stockChanged ? { quantity: stockQty, reason } : {}), minStockLevel: stockThreshold },
+            body: { minStockLevel: stockThreshold },
           });
         }
         showToast(t("products.toastUpdated"), "success");
@@ -1436,18 +1425,33 @@ function ProductsMain() {
                 </p>
               ) : (
               <>
-              <label style={fld}>
-                <span>{t("products.stockValue")}</span>
-                <input
-                  style={inp}
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={form.stock}
-                  disabled={formMode === "edit" && !activeBranchId}
-                  onChange={(e) => setForm({ ...form, stock: e.target.value })}
-                />
-              </label>
+              {formMode === "edit" ? (
+                // fix-ops: an existing product's stock is shown, not edited.
+                <label style={fld}>
+                  <span>{t("ops.prod.onHand")}</span>
+                  <input
+                    style={{ ...inp, background: "var(--surface2)" }}
+                    value={activeBranchId ? form.stock || "0" : "—"}
+                    readOnly
+                    aria-readonly="true"
+                    tabIndex={-1}
+                    data-testid="product-on-hand"
+                  />
+                </label>
+              ) : (
+                <label style={fld}>
+                  <span>{t("ops.prod.openingStock")}</span>
+                  <input
+                    style={inp}
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={form.stock}
+                    onChange={(e) => setForm({ ...form, stock: e.target.value })}
+                    data-testid="product-opening-stock"
+                  />
+                </label>
+              )}
               <label style={fld}>
                 <span>{t("products.stockThreshold")}</span>
                 <input
@@ -1463,15 +1467,9 @@ function ProductsMain() {
               </>
               )}
               {formMode === "edit" ? (
-                <label style={fld}>
-                  <span>{t("products.stockReason")}</span>
-                  <input
-                    style={inp}
-                    value={form.stockReason}
-                    placeholder={t("products.stockReasonHint")}
-                    onChange={(e) => setForm({ ...form, stockReason: e.target.value })}
-                  />
-                </label>
+                <p style={{ gridColumn: "1 / -1", margin: 0, fontSize: 13, color: "var(--muted)" }} data-testid="product-stock-hint">
+                  {t("ops.prod.stockHint")}
+                </p>
               ) : null}
               <label style={fld}>
                 <span>{t("products.nameEnField")} *</span>
@@ -1776,10 +1774,18 @@ function ProductsMain() {
                       ) : null}
                       {showStock ? (
                         <>
-                          <label style={fldSm}>
-                            <span>{formMode === "create" ? t("products.variantOpeningStock") : t("products.variantStockHere")}</span>
-                            <input style={inp} type="number" min={0} step={1} value={variant.stock ?? ""} onChange={(e) => setVariant({ stock: e.target.value })} />
-                          </label>
+                          {formMode === "create" ? (
+                            <label style={fldSm}>
+                              <span>{t("products.variantOpeningStock")}</span>
+                              <input style={inp} type="number" min={0} step={1} value={variant.stock ?? ""} onChange={(e) => setVariant({ stock: e.target.value })} />
+                            </label>
+                          ) : (
+                            // fix-ops: a saved variant's stock is shown, not edited.
+                            <label style={fldSm}>
+                              <span>{t("ops.prod.onHandHere")}</span>
+                              <input style={{ ...inp, background: "var(--surface2)" }} value={variant.stock || "0"} readOnly aria-readonly="true" tabIndex={-1} data-testid="variant-on-hand" />
+                            </label>
+                          )}
                           <label style={fldSm}>
                             <span>{t("products.variantLowStockHere")}</span>
                             <input style={inp} type="number" min={0} step={1} value={variant.minStockLevel ?? ""} onChange={(e) => setVariant({ minStockLevel: e.target.value })} />
@@ -2002,6 +2008,9 @@ function ProductsMain() {
                 </h3>
                 <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--muted)" }}>
                   {t("products.excelReviewHint", { n: importRows.length })}
+                </p>
+                <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--muted)" }} data-testid="excel-stock-note">
+                  {t("ops.prod.importStockNote")}
                 </p>
               </div>
               <button

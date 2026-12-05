@@ -1,0 +1,91 @@
+/* fix-ops: Stock report (Count.jsx) and the quick-supplier form (Purchases.jsx). */
+
+.ops-sr-filters {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: end;
+  min-width: 0;
+}
+.ops-sr-filters__wide { grid-column: span 2; }
+.ops-sr-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ops-sr-check input { width: 20px; height: 20px; }
+.ops-sr-actions { display: flex; gap: 8px; flex-wrap: wrap; grid-column: 1 / -1; }
+.ops-sr-summary { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; margin-bottom: 8px; }
+.ops-sr-table-wrap { overflow-x: auto; max-width: 100%; }
+.ops-sr-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ops-sr-table th,
+.ops-sr-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: middle;
+}
+.ops-sr-table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.ops-sr-table .num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ops-sr-table tr[data-testid="sr-row"]:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ops-sr-code { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.ops-sr-row--low td { background: color-mix(in srgb, var(--danger, #b91c1c) 6%, transparent); }
+.ops-sr-low {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--danger, #b91c1c);
+  background: color-mix(in srgb, var(--danger, #b91c1c) 14%, transparent);
+}
+.ops-sr-moves { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.ops-sr-moves li {
+  display: grid;
+  grid-template-columns: minmax(120px, auto) 1fr auto;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 4px 0;
+  border-top: 1px dashed var(--border);
+}
+.ops-sr-moves li > .vr-muted { grid-column: 1 / -1; }
+.ops-sr-in { color: var(--accent); }
+.ops-sr-out { color: var(--danger, #b91c1c); }
+@media screen {
+  .ops-sr-print-head { display: none; }
+}
+@media (max-width: 640px) {
+  .ops-sr-filters { grid-template-columns: 1fr 1fr; }
+  .ops-sr-filters__wide { grid-column: 1 / -1; }
+  .ops-sr-moves li { grid-template-columns: 1fr auto; }
+  .ops-sr-moves__when { grid-column: 1 / -1; }
+}
+
+/* Quick supplier form: labelled fields, required marker, errors under the field. */
+.ops-sup-form {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  align-items: start;
+}
+.ops-sup-form > strong,
+.ops-sup-form > .ops-sup-form__note { grid-column: 1 / -1; }
+.ops-sup-form__note { margin: 0; font-size: 13px; color: var(--muted); }
+.ops-sup-form .ux-field input { min-height: 44px; }
+.ops-sup-form .ux-field--invalid input {
+  border-color: var(--danger, #b91c1c);
+  box-shadow: 0 0 0 1px var(--danger, #b91c1c);
+}
+.ops-req { color: var(--danger, #b91c1c); margin-inline-start: 2px; }
+.ops-field-error { color: var(--danger, #b91c1c); font-size: 13px; }
+.ops-sup-form__check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; align-self: end; }
+.ops-sup-form__actions { display: flex; align-items: end; }
+.ops-sup-form__actions .btn-touch { min-width: 120px; }
+
+/* fix-wo: write-off actions on the stock report */
+.ops-sr-wo { margin-inline-start: 6px; color: var(--danger, #b91c1c); }
+.ops-sr-linkbtn { display: inline-flex; align-items: center; text-decoration: none; }

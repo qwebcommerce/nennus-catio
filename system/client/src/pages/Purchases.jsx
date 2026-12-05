@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { api, editErrorMessage, isStaleEdit } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
+import "./Ops.css";
 import useUxDialog from "../components/useUxDialog.jsx";
 import { formatDateTime } from "../utils/qatarDate.js";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
@@ -22,6 +24,7 @@ export default function Purchases() {
   const { t, locale } = useI18n();
   const dlg = useUxDialog();
   const { user } = useAuth();
+  const { showToast } = useToast();
   const nameOf = (row) => (locale === "en" ? row?.nameEn || row?.name : row?.name || row?.nameEn) || "";
   const branchId = useActiveBranchId();
   const [suppliers, setSuppliers] = useState([]);
@@ -60,6 +63,23 @@ export default function Purchases() {
   const [newSupplier, setNewSupplier] = useState({ name: "", phone: "", isFreight: false, paymentTermsDays: "" });
   const [editingSupplierId, setEditingSupplierId] = useState("");
   const [editSupplier, setEditSupplier] = useState({ name: "", phone: "" });
+  // fix-ops: field errors of the quick-supplier form ({ name, paymentTermsDays, form }) and of the row editor.
+  const [supErr, setSupErr] = useState({});
+  const [supBusy, setSupBusy] = useState(false);
+  const [editErr, setEditErr] = useState({});
+  /** fix-ops: success is the app's toast (as in Settings); a failure is a toast plus the alert at the top. */
+  const ok = (text) => { setMsg(""); showToast(text, "success"); };
+  const fail = (text) => { setMsg(text); showToast(text, "error"); };
+  /** Client checks of a supplier form, the same rules as the server. */
+  const checkSupplier = (f) => {
+    const e = {};
+    if (!String(f.name || "").trim()) e.name = t("ops.sup.nameRequired");
+    const terms = String(f.paymentTermsDays ?? "").trim();
+    if (terms !== "" && (!/^\d+$/.test(terms) || Number(terms) > 365)) e.paymentTermsDays = t("ops.sup.termsInvalid");
+    return e;
+  };
+  /** A server refusal goes under its field when it names one, else above the form. */
+  const supplierError = (err) => (err?.code === "TERMS_INVALID" ? { paymentTermsDays: err.message } : { form: err?.message || t("purchases.failed") });
 
   useEffect(() => {
     api("/api/suppliers")
@@ -90,8 +110,15 @@ export default function Purchases() {
 
   const addSupplier = async (e) => {
     e.preventDefault();
-    if (!newSupplier.name.trim()) return;
+    const errs = checkSupplier(newSupplier);
+    setSupErr(errs);
+    if (Object.keys(errs).length) {
+      // Focus the first field that needs attention.
+      setTimeout(() => document.querySelector(".ops-sup-form .ux-field--invalid input")?.focus(), 0);
+      return;
+    }
     setMsg("");
+    setSupBusy(true);
     try {
       const s = await api("/api/suppliers", {
         method: "POST",
@@ -105,9 +132,14 @@ export default function Purchases() {
       setSuppliers((prev) => [...prev, s].sort((a, b) => a.name.localeCompare(b.name)));
       setSupplierId(s.id);
       setNewSupplier({ name: "", phone: "", isFreight: false, paymentTermsDays: "" });
-      setMsg(t("purchases.supplierAdded"));
+      setSupErr({});
+      ok(t("ops.sup.added", { name: s.name }));
     } catch (err) {
-      setMsg(err.message || t("purchases.failed"));
+      const fe = supplierError(err);
+      setSupErr(fe);
+      showToast(fe.form || fe.paymentTermsDays, "error");
+    } finally {
+      setSupBusy(false);
     }
   };
 
@@ -118,20 +150,24 @@ export default function Purchases() {
       const row = await api(`/api/suppliers/${s.id}`, { method: "PATCH", body: { isActive: s.isActive === false, version: s.version } });
       setSuppliers((prev) => prev.map((x) => (x.id === row.id ? row : x)));
       if (row.isActive === false && supplierId === row.id) setSupplierId("");
-      setMsg(t("purchases.supplierUpdated"));
+      ok(t(row.isActive === false ? "ops.sup.deactivated" : "ops.sup.activated", { name: row.name }));
     } catch (err) {
-      setMsg(editErrorMessage(err, t));
+      fail(editErrorMessage(err, t));
       if (isStaleEdit(err)) api("/api/suppliers").then(setSuppliers).catch(() => {});
     }
   };
 
   const startEditSupplier = (s) => {
+    setEditErr({});
     setEditingSupplierId(s.id);
     setEditSupplier({ name: s.name || "", phone: s.phone || "", isFreight: Boolean(s.isFreight), paymentTermsDays: s.paymentTermsDays ?? "", version: s.version });
   };
 
   const saveSupplier = async () => {
-    if (!editingSupplierId || !editSupplier.name.trim()) return;
+    if (!editingSupplierId) return;
+    const errs = checkSupplier(editSupplier);
+    setEditErr(errs);
+    if (Object.keys(errs).length) return;
     let s;
     try {
       s = await api(`/api/suppliers/${editingSupplierId}`, {
@@ -145,7 +181,12 @@ export default function Purchases() {
         },
       });
     } catch (err) {
-      setMsg(editErrorMessage(err, t));
+      if (isStaleEdit(err)) fail(editErrorMessage(err, t));
+      else {
+        const fe = supplierError(err);
+        setEditErr(fe);
+        showToast(fe.form || fe.paymentTermsDays, "error");
+      }
       if (isStaleEdit(err)) {
         // NFR-13: reload the supplier someone else saved and show it in the form again.
         const rows = await api("/api/suppliers").catch(() => null);
@@ -161,7 +202,8 @@ export default function Purchases() {
       prev.map((row) => (row.id === s.id ? s : row)).sort((a, b) => a.name.localeCompare(b.name)),
     );
     setEditingSupplierId("");
-    setMsg(t("purchases.supplierUpdated"));
+    setEditErr({});
+    ok(t("ops.sup.saved", { name: s.name }));
   };
 
   const deleteSupplier = async (id) => {
@@ -170,13 +212,14 @@ export default function Purchases() {
     try {
       await api(`/api/suppliers/${id}`, { method: "DELETE" });
     } catch (err) {
-      setMsg(err.message || t("purchases.failed"));
+      fail(err.message || t("purchases.failed"));
       return;
     }
+    const gone = suppliers.find((s) => s.id === id);
     setSuppliers((prev) => prev.filter((s) => s.id !== id));
     if (supplierId === id) setSupplierId("");
     if (editingSupplierId === id) setEditingSupplierId("");
-    setMsg(t("purchases.supplierDeleted"));
+    ok(t("ops.sup.deleted", { name: gone?.name || "" }));
   };
 
   const submit = async (e) => {
@@ -184,7 +227,7 @@ export default function Purchases() {
     setMsg("");
     const bid = branchId;
     if (!bid) {
-      setMsg(t("purchases.needBranch"));
+      fail(t("purchases.needBranch"));
       return;
     }
     const items = [];
@@ -192,7 +235,7 @@ export default function Purchases() {
       if (!l.productId) continue;
       const unitCost = Number.parseFloat(String(l.unitCost).replace(",", "."));
       if (!Number.isFinite(unitCost) || unitCost < 0) {
-        setMsg(t("purchases.invalidCost"));
+        fail(t("purchases.invalidCost"));
         return;
       }
       const [productId, variantId] = String(l.productId).split("::");
@@ -204,11 +247,11 @@ export default function Purchases() {
       });
     }
     if (!items.length) {
-      setMsg(t("purchases.needLines"));
+      fail(t("purchases.needLines"));
       return;
     }
     if (!supplierId) {
-      setMsg(t("purchases.needSupplier"));
+      fail(t("purchases.needSupplier"));
       return;
     }
     try {
@@ -225,9 +268,9 @@ export default function Purchases() {
       setLines([{ productId: "", quantity: "1", unitCost: "" }]);
       setNote("");
       await loadPurchases();
-      setMsg(t("purchases.done"));
+      ok(t("purchases.done"));
     } catch (x) {
-      setMsg(x.message || t("purchases.failed"));
+      fail(x.message || t("purchases.failed"));
     }
   };
 
@@ -235,41 +278,56 @@ export default function Purchases() {
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <h1 style={{ margin: 0 }}>{t("purchases.title")}</h1>
       <p style={{ margin: 0, color: "var(--muted)", fontSize: 14 }}>{t("purchases.intro")}</p>
-      {msg ? <div role="status" className="card" style={{ padding: "8px 12px" }}>{msg}</div> : null}
+      {msg ? <div role="alert" className="vr-alert" data-testid="purchases-msg">{msg}</div> : null}
 
-      <form className="card" onSubmit={addSupplier} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>
-        <strong style={{ width: "100%" }}>{t("purchases.newSupplier")}</strong>
-        <input
-          placeholder={t("purchases.supplierName")}
-          aria-label={t("purchases.supplierName")}
-          value={newSupplier.name}
-          onChange={(e) => setNewSupplier({ ...newSupplier, name: e.target.value })}
-          style={{ ...inp, flex: 1, minWidth: 160 }}
-        />
-        <input
-          placeholder={t("customers.phone")}
-          aria-label={t("customers.phone")}
-          value={newSupplier.phone}
-          onChange={(e) => setNewSupplier({ ...newSupplier, phone: e.target.value })}
-          style={{ ...inp, width: 160 }}
-        />
-        <input
-          type="number"
-          min="0"
-          max="365"
-          placeholder={t("so.termsDays")}
-          aria-label={t("so.termsDays")}
-          value={newSupplier.paymentTermsDays}
-          onChange={(e) => setNewSupplier({ ...newSupplier, paymentTermsDays: e.target.value })}
-          style={{ ...inp, width: 140 }}
-        />
-        <label className="biz-check" style={{ display: "inline-flex" }}>
+      <form className="card ops-sup-form" onSubmit={addSupplier} noValidate data-testid="supplier-form">
+        <strong>{t("purchases.newSupplier")}</strong>
+        <p className="ops-sup-form__note">{t("ops.sup.requiredNote")}</p>
+        {supErr.form ? <div role="alert" className="vr-alert" data-testid="supplier-form-error">{supErr.form}</div> : null}
+        <label className={`ux-field${supErr.name ? " ux-field--invalid" : ""}`}>
+          <span>{t("purchases.supplierName")}<span className="ops-req" aria-hidden="true">*</span></span>
+          <input
+            value={newSupplier.name}
+            onChange={(e) => { setNewSupplier({ ...newSupplier, name: e.target.value }); if (supErr.name) setSupErr({ ...supErr, name: "" }); }}
+            aria-required="true"
+            aria-invalid={supErr.name ? "true" : "false"}
+            aria-describedby={supErr.name ? "sup-name-err" : undefined}
+            data-testid="supplier-name"
+          />
+          {supErr.name ? <span id="sup-name-err" className="ops-field-error" role="alert" data-testid="supplier-name-error">{supErr.name}</span> : null}
+        </label>
+        <label className="ux-field">
+          <span>{t("customers.phone")}</span>
+          <input
+            type="tel"
+            value={newSupplier.phone}
+            onChange={(e) => setNewSupplier({ ...newSupplier, phone: e.target.value })}
+            data-testid="supplier-phone"
+          />
+        </label>
+        <label className={`ux-field${supErr.paymentTermsDays ? " ux-field--invalid" : ""}`}>
+          <span>{t("so.termsDays")}</span>
+          <input
+            type="number"
+            min="0"
+            max="365"
+            inputMode="numeric"
+            value={newSupplier.paymentTermsDays}
+            onChange={(e) => { setNewSupplier({ ...newSupplier, paymentTermsDays: e.target.value }); if (supErr.paymentTermsDays) setSupErr({ ...supErr, paymentTermsDays: "" }); }}
+            aria-invalid={supErr.paymentTermsDays ? "true" : "false"}
+            data-testid="supplier-terms"
+          />
+          {supErr.paymentTermsDays ? <span className="ops-field-error" role="alert" data-testid="supplier-terms-error">{supErr.paymentTermsDays}</span> : null}
+        </label>
+        <label className="biz-check ops-sup-form__check">
           <input type="checkbox" checked={newSupplier.isFreight} onChange={(e) => setNewSupplier({ ...newSupplier, isFreight: e.target.checked })} />
           <span>{t("so.isFreight")}</span>
         </label>
-        <button type="submit" className="btn-touch" style={{ background: "var(--surface2)" }}>
-          {t("common.add")}
-        </button>
+        <div className="ops-sup-form__actions">
+          <button type="submit" className="btn-touch ux-btn ux-btn--primary" disabled={supBusy} data-testid="supplier-add">
+            {supBusy ? t("pos.processing") : t("ops.sup.add")}
+          </button>
+        </div>
       </form>
 
       {suppliers.length ? (
@@ -285,14 +343,20 @@ export default function Purchases() {
                         <input
                           value={editSupplier.name}
                           onChange={(e) => setEditSupplier({ ...editSupplier, name: e.target.value })}
-                          style={{ ...inp, minHeight: 36 }}
+                          style={{ ...inp, minHeight: 44, ...(editErr.name ? { borderColor: "var(--danger)" } : {}) }}
+                          aria-label={t("purchases.supplierName")}
+                          aria-invalid={editErr.name ? "true" : "false"}
+                          data-testid="supplier-edit-name"
                         />
+                        {editErr.name ? <div className="ops-field-error" role="alert" data-testid="supplier-edit-name-error">{editErr.name}</div> : null}
+                        {editErr.form ? <div className="ops-field-error" role="alert">{editErr.form}</div> : null}
                       </td>
                       <td style={{ padding: 6 }}>
                         <input
                           value={editSupplier.phone}
                           onChange={(e) => setEditSupplier({ ...editSupplier, phone: e.target.value })}
-                          style={{ ...inp, minHeight: 36, width: 140 }}
+                          style={{ ...inp, minHeight: 44, width: 140 }}
+                          aria-label={t("customers.phone")}
                         />
                       </td>
                       <td style={{ padding: 6 }}>
@@ -304,18 +368,19 @@ export default function Purchases() {
                           placeholder={t("so.termsDays")}
                           value={editSupplier.paymentTermsDays}
                           onChange={(e) => setEditSupplier({ ...editSupplier, paymentTermsDays: e.target.value })}
-                          style={{ ...inp, minHeight: 36, width: 90 }}
+                          style={{ ...inp, minHeight: 44, width: 90, ...(editErr.paymentTermsDays ? { borderColor: "var(--danger)" } : {}) }}
                         />
+                        {editErr.paymentTermsDays ? <div className="ops-field-error" role="alert">{editErr.paymentTermsDays}</div> : null}
                         <label className="biz-check" style={{ display: "inline-flex" }}>
                           <input type="checkbox" checked={Boolean(editSupplier.isFreight)} onChange={(e) => setEditSupplier({ ...editSupplier, isFreight: e.target.checked })} />
                           <span>{t("so.isFreight")}</span>
                         </label>
                       </td>
                       <td style={{ padding: 6, whiteSpace: "nowrap" }}>
-                        <button type="button" className="btn-touch" onClick={saveSupplier} style={{ marginInlineEnd: 6 }}>
+                        <button type="button" className="btn-touch ux-btn ux-btn--primary" onClick={saveSupplier} style={{ marginInlineEnd: 6 }} data-testid="supplier-edit-save">
                           {t("common.save")}
                         </button>
-                        <button type="button" className="btn-touch" onClick={() => setEditingSupplierId("")}>
+                        <button type="button" className="btn-touch ux-btn" onClick={() => setEditingSupplierId("")}>
                           {t("common.cancel")}
                         </button>
                       </td>
@@ -332,10 +397,10 @@ export default function Purchases() {
                         {s.paymentTermsDays != null ? <span className="biz-badge">{t("so.netDays", { n: s.paymentTermsDays })}</span> : null}
                       </td>
                       <td style={{ padding: 6, whiteSpace: "nowrap" }}>
-                        <button type="button" className="btn-touch" onClick={() => startEditSupplier(s)} style={{ marginInlineEnd: 6 }}>
+                        <button type="button" className="btn-touch ux-btn" onClick={() => startEditSupplier(s)} style={{ marginInlineEnd: 6 }}>
                           {t("common.edit")}
                         </button>
-                        <button type="button" className="btn-touch" onClick={() => toggleSupplier(s)} style={{ marginInlineEnd: 6 }}>
+                        <button type="button" className="btn-touch ux-btn" onClick={() => toggleSupplier(s)} style={{ marginInlineEnd: 6 }}>
                           {s.isActive === false ? t("shop.activate") : t("shop.deactivate")}
                         </button>
                         <button

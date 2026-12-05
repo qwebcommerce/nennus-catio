@@ -33,8 +33,8 @@ have `data-section`, `nav-section-btn-<id>` and `nav-section-badge-<id>`.
 
 | Workspace | Items (route — rule) |
 | --- | --- |
-| **Overview** | Dashboard `/dashboard` — everyone except a flat-menu role; Analytics `/analytics` — Finance view; Reports & expenses `/reports` — `reports`; Sales history `/sales` — `pos` or `reports`; Notifications `/alerts` — everyone (badge) |
-| **Selling** | Till `/pos` — `pos`; B2B / Wholesale `/pos/b2b` — B2B view; Sales orders `/sales-orders` — Sales orders view; Website orders `/online-orders` — **Website orders view** (was products view, see below); Till refunds `/returns` — `refunds`; Cash drawer `/cash` — `cashSession`; Promotions & coupons `/promotions` (coupons are a tab, `/promotions/coupons/*`) — Promotions view |
+| **Overview** | Dashboard `/dashboard` — everyone except a flat-menu role; Analytics `/analytics` — Finance view; Reports & expenses `/reports` — `reports`; Notifications `/alerts` — everyone (badge) |
+| **Selling** | Till `/pos` — `pos`; Sales history `/sales` — `pos` or `reports`; B2B / Wholesale `/pos/b2b` — B2B view; Sales orders `/sales-orders` — Sales orders view; Website orders `/online-orders` — **Website orders view** (was products view, see below); Till refunds `/returns` — `refunds`; Cash drawer `/cash` — `cashSession`; Promotions & coupons `/promotions` (coupons are a tab, `/promotions/coupons/*`) — Promotions view |
 | **Deliveries & vans** | My van `/driver` — Driver view and a van user (badge: new assignments); Dispatch `/dispatch` — Dispatch view; Driver edit approvals `/driver-approvals` — Driver approvals view (badge); Van returns desk `/van-returns` — Returns view and (create or **refund**); Vehicles & van dashboards `/vehicles` (`/vehicles/:id` under it) — Delivery create or Returns view |
 | **Stock** | Products — `productsView`; Categories — `catalogEdit`; Stock transfer `/transfer` (with its Transfer history tab) — `transfer`; Transfers log `/transfer/history` — Locations view, Returns view and *no* `transfer`; Stock count — `stockCount`; Damaged stock `/damaged-stock` — Returns view |
 | **Purchasing** | Suppliers & purchases `/purchases`, Purchase orders `/purchase-orders` — `purchases` |
@@ -42,8 +42,8 @@ have `data-section`, `nav-section-btn-<id>` and `nav-section-badge-<id>`.
 | **Customers & services** | Customers — `customers`; Grooming desk (appointments) `/appointments` — Grooming view; Grooming setup (packages & hours) `/admin/grooming` — Grooming view; Relocation `/admin/relocation` — Relocation view |
 | **Setup & admin** | Users — top admin; Permissions — business owner (the API is owner-only); Who sees what `/permissions/guide` — top admin; Locations `/branches` — top admin; Pet types & delivery areas `/pet-types` (delivery areas and windows live there) — `catalogEdit`; Audit log — `audit`; Settings — everyone |
 
-Grouping decisions: Sales history sits in Overview (it is a look-back screen used by tills and
-managers alike); Promotions in Selling (offers and coupons are used at the till and on the website);
+Grouping decisions: Sales history sits in Selling, right under the Till (fix-pos: the owner asked for
+it there; it was in Overview); Promotions in Selling (offers and coupons are used at the till and on the website);
 Pet types with Setup because the same screen holds the delivery areas; Customer accounts in Money
 (credit balances are the accountant's work). Every route in `App.jsx` is a menu item or a child of
 one (`/vehicles/:id`, `/transfer/history/:id`, `/customer-accounts/:id`, `/promotions/coupons/*`),
@@ -59,12 +59,12 @@ its items' badges; the menu works in Arabic (RTL) and on phones (drawer, closes 
 | --- | --- | --- |
 | Top admin | everything above | Dashboard |
 | Supervisor | everything except Users, Permissions, Who sees what, Locations | Dashboard |
-| Sales | Overview: Dashboard, Sales history, Notifications · Selling: Till, Sales orders, Website orders, Till refunds, Cash drawer · Deliveries: Dispatch, Van returns desk, Vehicles · Stock: Products, Transfers log, Damaged stock · Customers & services: Customers, Grooming desk, Grooming setup · Setup: Settings | Till |
-| Accountant | Overview: Dashboard, Analytics, Reports, Sales history, Notifications · Selling: B2B / Wholesale, Sales orders · Deliveries: Dispatch, Driver edit approvals, Van returns desk, Vehicles · Stock: Products, Transfers log, Damaged stock · Purchasing: both · Money: Finance, Payment confirmations, Customer accounts · Customers · Settings | Payment confirmations |
+| Sales | Overview: Dashboard, Notifications · Selling: Till, Sales history, Sales orders, Website orders, Till refunds, Cash drawer · Deliveries: Dispatch, Van returns desk, Vehicles · Stock: Products, Transfers log, Damaged stock · Customers & services: Customers, Grooming desk, Grooming setup · Setup: Settings | Till |
+| Accountant | Overview: Dashboard, Analytics, Reports, Notifications · Selling: Sales history, B2B / Wholesale, Sales orders · Deliveries: Dispatch, Driver edit approvals, Van returns desk, Vehicles · Stock: Products, Transfers log, Damaged stock · Purchasing: both · Money: Finance, Payment confirmations, Customer accounts · Customers · Settings | Payment confirmations |
 | B2B staff | Overview: Dashboard, Notifications · Selling: B2B / Wholesale, Sales orders · Deliveries: Dispatch · Stock: Products · Customers · Settings | B2B / Wholesale |
 | Driver (delivery or grooming van) | My van, Till, Cash drawer (flat, no sections). A grooming-van driver's My van shows bookings. | My van |
 | Manager (legacy) | as Supervisor | Dashboard |
-| Cashier (legacy) | Dashboard, Sales history, Notifications, Till, Website orders, Till refunds, Cash drawer, Van returns desk, Vehicles, Products, Transfers log, Damaged stock, Customers, Grooming desk, Grooming setup, Settings (+ My van when their location is a van) | Till |
+| Cashier (legacy) | Dashboard, Notifications, Till, Sales history, Website orders, Till refunds, Cash drawer, Van returns desk, Vehicles, Products, Transfers log, Damaged stock, Customers, Grooming desk, Grooming setup, Settings (+ My van when their location is a van) | Till |
 
 The driver's other rights (products and customers for the till, van returns, transfers, damaged
 stock, their sales) are reached inside My van; the guide marks them "allowed, not in the menu".

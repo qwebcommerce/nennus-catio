@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate, useParams } from "react-router
 import { api } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
 import { branchDisplayName } from "../utils/displayLabels.js";
 import { formatDateTime, qatarYmd } from "../utils/qatarDate.js";
 import StockLineEditor, { baseQuantity, productName, unitLabel, variantName } from "../components/StockLineEditor.jsx";
@@ -58,6 +59,12 @@ export default function Transfer() {
   const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
   const canSubmit = can("transfer");
+  // fix-ops: every outcome also shows the app's toast (success: the transfer reference).
+  const { showToast } = useToast();
+  const fail = (text) => {
+    setError(text);
+    showToast(text, "error");
+  };
 
   useEffect(() => {
     api("/api/branches")
@@ -112,7 +119,7 @@ export default function Transfer() {
     setInfo("");
     setDone(null);
     if (!fromId || !toId || fromId === toId) {
-      setError(t("transfer.invalid"));
+      fail(t("transfer.invalid"));
       return;
     }
     const items = [];
@@ -120,17 +127,17 @@ export default function Transfer() {
       const p = byId.get(l.productId);
       const v = (p?.variants || []).find((x) => x.id === l.variantId) || null;
       if (p?.variants?.length && !v) {
-        setError(t("transfer.pickVariant", { name: productName(p, locale) }));
+        fail(t("transfer.pickVariant", { name: productName(p, locale) }));
         return;
       }
       if (baseQuantity(l, p, v) == null) {
-        setError(t("transfer.badQty", { name: productName(p, locale) }));
+        fail(t("transfer.badQty", { name: productName(p, locale) }));
         return;
       }
       items.push({ productId: l.productId, variantId: l.variantId || null, unit: l.unit, quantity: String(l.quantity).replace(",", ".") });
     }
     if (!items.length) {
-      setError(t("returns.needLines"));
+      fail(t("returns.needLines"));
       return;
     }
     setBusy(true);
@@ -151,9 +158,10 @@ export default function Transfer() {
       setNote("");
       setAuthorisedBy("");
       setDone(res);
+      showToast(t("transfer.savedAs", { reference: res?.reference || "" }), "success");
       loadProducts(fromId);
     } catch (x) {
-      setError(x.message || t("transfer.failed"));
+      fail(x.message || t("transfer.failed"));
     } finally {
       setBusy(false);
     }
@@ -390,6 +398,7 @@ export function TransferDetail() {
           {printing ? (
             <SimpleReceipt
               docKey="transfer-note"
+              kind="transfer"
               title={t("co.transferNote")}
               reference={row.reference}
               date={row.createdAt}

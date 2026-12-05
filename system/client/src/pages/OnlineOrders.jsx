@@ -60,15 +60,16 @@ export default function OnlineOrders() {
       {printOrder ? (
         <SimpleReceipt
           docKey="online-order-receipt"
+          kind="order"
           title={t("co.orderReceipt")}
           reference={printOrder.reference || printOrder.id}
           date={printOrder.createdAt}
           facts={[
             [t("co.date"), printOrder.createdAt ? formatDateTime(printOrder.createdAt, locale) : "—"],
-            [t("co.customer"), `${printOrder.customer?.name || "—"}${printOrder.customer?.phone ? ` · ${printOrder.customer.phone}` : ""}`],
+            [t("co.customer"), `${printOrder.customer?.name || "—"}${printOrder.customer?.phone ? ` · ${printOrder.customer.phone}` : ""}`, "", "customer"],
             [t("co.status"), `${statusLabel("order", printOrder.webStatus, locale)} · ${statusLabel("fulfillment", printOrder.fulfillment, locale)}`],
             printOrder.deliveryDate ? [t("shop.deliveryDay"), `${String(printOrder.deliveryDate).slice(0, 10)}${printOrder.deliveryAddress ? ` · ${printOrder.deliveryAddress}` : ""}`] : null,
-            [t("co.paid"), `${Number(printOrder.amountPaid || 0).toFixed(2)} ${t("common.currency")}`],
+            [t("co.paid"), `${Number(printOrder.amountPaid || 0).toFixed(2)} ${t("common.currency")}`, "", "payment"],
           ]}
           lines={(printOrder.items || []).map((it) => ({
             name: `${productDisplayName(it.product, locale)}${it.variant ? ` · ${locale === "en" ? it.variant.labelEn || it.variant.label : it.variant.label}` : ""}`,

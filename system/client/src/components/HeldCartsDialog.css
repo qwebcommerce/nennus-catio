@@ -1,0 +1,60 @@
+/* fix-pos: held carts modal on the till (1366×768 touch terminal and 390 px phones). */
+.pos-held-dialog {
+  width: min(760px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pos-held-dialog__head { display: flex; align-items: center; gap: 8px; }
+.pos-held-dialog__head .ux-dialog__title { flex: 1 1 auto; min-width: 0; }
+.pos-held-dialog__n { color: var(--muted); font-weight: 600; }
+.pos-held-dialog__x { font-size: 24px; line-height: 1; padding: 0; width: 48px; }
+.pos-held-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.pos-held-dialog__hint { margin: 0; }
+.pos-held-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pos-held-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.pos-held-row.is-asking { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.pos-held-row__main { flex: 1 1 320px; min-width: 0; display: grid; gap: 6px; }
+.pos-held-row__label { font-weight: 800; font-size: 15px; overflow-wrap: anywhere; }
+.pos-held-row__facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 4px 12px;
+  font-size: 13px;
+}
+.pos-held-row__facts > div { min-width: 0; }
+.pos-held-row__facts dt { color: var(--muted); font-size: 12px; }
+.pos-held-row__facts dd { margin: 0; overflow-wrap: anywhere; }
+.pos-held-row__total { font-weight: 800; }
+.pos-held-row__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.pos-held-row__actions .ux-btn { min-width: 96px; }
+.pos-held-row__ask { flex: 1 1 100%; display: grid; gap: 8px; }
+.pos-held-row__q { font-size: 14px; font-weight: 600; }
+@media (max-width: 480px) {
+  .pos-held-dialog { max-height: calc(100dvh - 20px); }
+  .pos-held-row { padding: 10px; }
+  .pos-held-row__facts { grid-template-columns: 1fr 1fr; }
+  .pos-held-row__actions { width: 100%; }
+  .pos-held-row__actions .ux-btn { flex: 1 1 0; }
+}

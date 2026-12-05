@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api, editErrorMessage, isStaleEdit } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
 import useUxDialog from "../components/useUxDialog.jsx";
 import UxDialog from "../components/UxDialog.jsx";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
@@ -29,6 +30,7 @@ function checkHours(d) {
 export default function GroomingDesk() {
   const { t, locale } = useI18n();
   const dlg = useUxDialog();
+  const { showToast } = useToast();
   const DAYS = locale === "en" ? DAYS_EN : DAYS_AR;
   const branchId = useActiveBranchId();
   const [packages, setPackages] = useState([]);
@@ -55,11 +57,17 @@ export default function GroomingDesk() {
     setPetTypes(pets);
   };
   useEffect(() => { load().catch((e) => setMsg(e.message)); }, [branchId]);
-  /** Every action reports success or the server's reason at the top; a stale copy reloads. */
+  /**
+   * fix-ops: success is the app's toast (as in Settings); a failure shows the toast and stays at the
+   * top of the page as an alert. A stale copy reloads.
+   */
+  const ok = (text) => { setMsg(""); showToast(text, "success"); };
+  const bad = (text) => { setMsg(text); showToast(text, "error"); };
   const run = (promise, done = t("shop.saved")) =>
     promise
-      .then(() => { setMsg(done); return load(); })
-      .catch((e) => { setMsg(editErrorMessage(e, t) || e.message); if (isStaleEdit(e)) load().catch(() => {}); });
+      .then(() => { ok(done); return load(); })
+      .catch((e) => { bad(editErrorMessage(e, t) || e.message); if (isStaleEdit(e)) load().catch(() => {}); });
+  const pkgName = (row) => (locale === "en" ? row.nameEn || row.name : row.name || row.nameEn);
   const editPrice = async (row) => {
     const v = await dlg.form({
       title: t("dlg.priceTitle", { name: locale === "en" ? row.nameEn || row.name : row.name }),
@@ -69,7 +77,7 @@ export default function GroomingDesk() {
     });
     if (!v) return;
     const price = v.price;
-    run(api(`/api/appointments/services/${row.id}`, { method: "PATCH", body: { price: Number(price), version: row.version } }));
+    run(api(`/api/appointments/services/${row.id}`, { method: "PATCH", body: { price: Number(price), version: row.version } }), t("ops.groom.priceSaved", { name: pkgName(row) }));
   };
   // fix-loc: grooming hours — one row edited in place at a time; delete through a dialog.
   const slotText = (row) => `${DAYS[row.weekday]} ${row.startTime}-${row.endTime}`;
@@ -80,19 +88,19 @@ export default function GroomingDesk() {
   const setDraft = (patch) => setEdit((e) => ({ ...e, draft: { ...e.draft, ...patch }, error: "" }));
   const saveEdit = async () => {
     if (!edit || edit.busy) return;
-    const bad = checkHours(edit.draft);
-    if (bad) { setEdit((e) => ({ ...e, error: t(bad) })); return; }
+    const wrong = checkHours(edit.draft);
+    if (wrong) { setEdit((e) => ({ ...e, error: t(wrong) })); return; }
     setEdit((e) => ({ ...e, busy: true, error: "" }));
     try {
       const d = edit.draft;
       await api(`/api/appointments/schedule/${edit.id}`, { method: "PATCH", body: { weekday: Number(d.weekday), startTime: d.startTime, endTime: d.endTime, capacity: Number(d.capacity), version: edit.version } });
       setEdit(null);
-      setMsg(t("shop.saved"));
+      ok(t("ops.groom.hoursSaved"));
       await load();
     } catch (e) {
       if (isStaleEdit(e)) {
         setEdit(null);
-        setMsg(editErrorMessage(e, t));
+        bad(editErrorMessage(e, t));
         load().catch(() => {});
       } else setEdit((x) => (x ? { ...x, busy: false, error: editErrorMessage(e, t) } : x));
     }
@@ -128,19 +136,19 @@ export default function GroomingDesk() {
       if (bookings) {
         await api(`/api/appointments/schedule/${row.id}`, { method: "PATCH", body: { isActive: false, version: row.version } });
         setDel(null);
-        setMsg(t("shop.saved"));
+        ok(t("ops.groom.hoursClosed", { slot: slotText(row) }));
       } else {
         await api(`/api/appointments/schedule/${row.id}`, { method: "DELETE", body: { version: row.version } });
         setDel(null);
         if (edit?.id === row.id) setEdit(null);
-        setMsg(t("gh.deleted", { slot: slotText(row) }));
+        ok(t("gh.deleted", { slot: slotText(row) }));
       }
       await load();
     } catch (e) {
       if (e?.code === "SCHEDULE_IN_USE") setDel((d) => ({ ...d, bookings: Number(e.data?.usage?.bookings) || 1 }));
       else if (isStaleEdit(e)) {
         setDel(null);
-        setMsg(editErrorMessage(e, t));
+        bad(editErrorMessage(e, t));
         load().catch(() => {});
       } else setDelError(editErrorMessage(e, t));
     } finally {
@@ -195,7 +203,7 @@ export default function GroomingDesk() {
         </span>
         <span className="ux-row__actions">
           <button type="button" className="btn-touch ux-btn" data-testid="gh-edit" onClick={() => startEdit(row)}>{t("shop.edit")}</button>
-          <button type="button" className="btn-touch ux-btn" data-testid="gh-toggle" onClick={() => run(api(`/api/appointments/schedule/${row.id}`, { method: "PATCH", body: { isActive: !active, version: row.version } }))}>
+          <button type="button" className="btn-touch ux-btn" data-testid="gh-toggle" onClick={() => run(api(`/api/appointments/schedule/${row.id}`, { method: "PATCH", body: { isActive: !active, version: row.version } }), t(active ? "ops.groom.hoursClosed" : "ops.groom.hoursReopened", { slot: slotText(row) }))}>
             {active ? t("groom.close") : t("groom.reopen")}
           </button>
           <button type="button" className="btn-touch ux-btn" style={{ color: "var(--danger)" }} data-testid="gh-delete" onClick={() => askDelete(row)}>{t("common.delete")}</button>
@@ -206,7 +214,7 @@ export default function GroomingDesk() {
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <h1>{t("shop.grooming")}</h1>
-      {msg ? <div role="status" className="card" data-testid="groom-msg" style={{ padding: "8px 12px" }}>{msg}</div> : null}
+      {msg ? <div role="alert" className="vr-alert" data-testid="groom-msg">{msg}</div> : null}
       <form className="card" style={{ display: "grid", gap: 8 }} onSubmit={(e) => {
         e.preventDefault();
         setMsg("");
@@ -215,7 +223,7 @@ export default function GroomingDesk() {
             method: "POST",
             body: { ...form, branchId, price: Number(form.price), durationMin: Number(form.durationMin), petTypeIds: petTypes.filter((row) => row.isActive !== false).map((row) => row.id) },
           }).then(() => setForm(emptyForm)),
-          t("setup.added"),
+          t("ops.groom.packageAdded", { name: locale === "en" ? form.nameEn || form.name : form.name || form.nameEn }),
         );
       }}>
         <strong>{t("shop.package")}</strong>
@@ -232,7 +240,7 @@ export default function GroomingDesk() {
           <div key={row.id} style={{ ...rowStyle, opacity: row.active === false ? 0.55 : 1 }}>
             <span>{row.name} · {row.nameEn || ""} · {Number(row.price).toFixed(2)} · {row.durationMin}′{row.active === false ? ` · ${t("setup.inactive")}` : ""}</span>
             <button type="button" onClick={() => editPrice(row)}>{t("groom.editPrice")}</button>
-            <button type="button" onClick={() => run(api(`/api/appointments/services/${row.id}`, { method: "PATCH", body: { active: row.active === false, version: row.version } }))}>
+            <button type="button" onClick={() => run(api(`/api/appointments/services/${row.id}`, { method: "PATCH", body: { active: row.active === false, version: row.version } }), t(row.active === false ? "ops.groom.packageOn" : "ops.groom.packageOff", { name: pkgName(row) }))}>
               {row.active === false ? t("shop.activate") : t("shop.deactivate")}
             </button>
           </div>
@@ -242,11 +250,11 @@ export default function GroomingDesk() {
         e.preventDefault();
         setMsg("");
         // fix-loc: same checks as the server (which also refuses an overlap with the slot it names).
-        const bad = checkHours(slot);
-        if (bad) { setMsg(t(bad)); return; }
+        const wrong = checkHours(slot);
+        if (wrong) { bad(t(wrong)); return; }
         run(
           api("/api/appointments/schedule", { method: "POST", body: { ...slot, weekday: Number(slot.weekday), capacity: Number(slot.capacity) } }).then(() => setSlot(emptySlot)),
-          t("setup.added"),
+          t("ops.groom.hoursAdded", { slot: `${DAYS[Number(slot.weekday)]} ${slot.startTime}-${slot.endTime}` }),
         );
       }}>
         <strong>{t("shop.groomingHours")}</strong>

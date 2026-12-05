@@ -10,6 +10,7 @@ import { LanguageSwitcher } from "../components/LanguageSwitcher.jsx";
 import { useBranchContext } from "../context/BranchContext.jsx";
 import LocationsSettings from "../components/LocationsSettings.jsx";
 import CompanyProfileSettings from "../components/CompanyProfileSettings.jsx";
+import ReceiptSettingsForm from "../components/ReceiptSettingsForm.jsx";
 
 const NOTIF_PREF_KEY = "pos-notifications-enabled";
 
@@ -278,6 +279,9 @@ export default function Settings() {
 
       {/* fix-co: company details + logo printed on every receipt (Settings → edit). */}
       {canModule("settings", "edit") ? <CompanyProfileSettings /> : null}
+
+      {/* fix-rcp: receipt content — header / footer lines, titles, what is shown (Settings → edit). */}
+      {canModule("settings", "edit") ? <ReceiptSettingsForm /> : null}
 
       {/* fix-hw: receipt printer, cash drawer and scanner test page */}
       {isManager ? (

@@ -149,7 +149,9 @@ export const MODULES = ["products", "warehouses", "purchasing", "pos", "orders",
   // fix-gl: accounting core (docs/testing/accounting-core.md)
   "accounting",
   // fix-pp: purchase prices, average costs and margins (docs/testing/product-pricing.md)
-  "costs"];
+  "costs",
+  // fix-wo: stock write-off (docs/testing/stock-write-off.md)
+  "stockWriteOff"];
 export const MODULE_ACTIONS = ["view", "create", "edit", "delete", "export", "refund"];
 
 /**
@@ -183,6 +185,10 @@ export const MODULE_ACTIONS_FOR = Object.freeze({
   // edit = set purchase prices on products and variants (with Products → create / edit) and in
   // the Excel import. Without view, cost fields are left out of API responses.
   costs: ["view", "edit"],
+  // fix-wo: stockWriteOff — view = the write-off list; create = write stock off (damaged, expired,
+  // lost, theft, used in-store, other). It only ever reduces stock. Admin, supervisor and manager
+  // by default; never the cashier / sales / driver roles.
+  stockWriteOff: ["view", "create"],
 });
 
 /**

@@ -57,3 +57,14 @@ export function useI18n() {
   if (!ctx) throw new Error("useI18n must be used inside LanguageProvider");
   return ctx;
 }
+
+/**
+ * fix-rcp: shows its children in another language (receipt previews in Settings) without changing
+ * the app language.
+ */
+export function LocaleOverride({ locale, children }) {
+  const parent = useI18n();
+  const t = useCallback((key, vars) => getMessage(locale, key, vars || {}), [locale]);
+  const value = useMemo(() => ({ ...parent, locale, t, isRTL: locale === "ar" }), [parent, locale, t]);
+  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+}

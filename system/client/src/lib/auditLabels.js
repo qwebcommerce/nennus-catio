@@ -46,6 +46,8 @@ const ACTIONS = {
   COMPANY_LOGO_REMOVE: ["حذف شعار الشركة", "Company logo removed"],
   COMPANY_LOGO_UPLOAD: ["رفع شعار الشركة", "Company logo uploaded"],
   COMPANY_PROFILE_UPDATE: ["تعديل ملف الشركة", "Company profile updated"],
+  // fix-rcp: Settings → Receipt content
+  RECEIPT_SETTINGS_UPDATE: ["تعديل محتوى الإيصال", "Receipt content updated"],
   COUPON_BATCH_CREATE: ["إنشاء دفعة قسائم", "Coupon batch created"],
   COUPON_BATCH_EXPORT: ["تصدير دفعة قسائم", "Coupon batch exported"],
   COUPON_BATCH_UPDATE: ["تعديل دفعة قسائم", "Coupon batch updated"],
@@ -125,6 +127,8 @@ const ACTIONS = {
   STOCK_ADJUSTMENT: ["تعديل مخزون", "Stock adjustment"],
   // fix-inv: stock adjustment (Add / Reduce with a reason) and "Sold by" units
   STOCK_ADJUST: ["تعديل مخزون (إضافة / إنقاص)", "Stock adjusted (add / reduce)"],
+  // fix-wo: stock write-off (damaged, expired, lost, theft, in-store use, other)
+  STOCK_WRITE_OFF: ["شطب مخزون", "Stock written off"],
   PRODUCT_UNIT_CREATE: ["إضافة وحدة بيع", "Sale unit created"],
   PRODUCT_UNIT_UPDATE: ["تعديل وحدة بيع", "Sale unit updated"],
   PRODUCT_UNIT_DELETE: ["حذف وحدة بيع", "Sale unit deleted"],
@@ -185,8 +189,10 @@ const TYPES = {
   VanReturn: ["مرتجع فان", "Van return"],
   AuditLog: ["سجل التدقيق", "Audit log"],
   // fix-inv
-  StockAdjustment: ["تعديل مخزون", "Stock adjustment"],
+  StockAdjustment: ["تعديل / شطب مخزون", "Stock adjustment / write-off"],
   SaleUnit: ["وحدة بيع", "Sale unit"],
+  // fix-rcp
+  ReceiptSettings: ["محتوى الإيصال", "Receipt content"],
 };
 
 const words = (code) => {

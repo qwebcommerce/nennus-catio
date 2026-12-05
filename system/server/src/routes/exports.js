@@ -8,6 +8,9 @@ import { financeFilters, financeSummary, financeTransactions, stockValueRows } f
 import { tablePdf } from "../lib/pdfTable.js";
 import { pdfCompany } from "../lib/companyProfile.js";
 import { EXTRA_ENUMS, EXTRA_HEAD, EXTRA_LISTS, EXTRA_MONEY, EXTRA_TITLES, EXTRA_VALUES, buildExtraList, extraProfitRows } from "../lib/exportExtras.js";
+// fix-ops: the stock report export
+import { STOCK_REPORT_HEAD, stockReportExport } from "../lib/stockReport.js";
+import { canSeeCosts } from "../lib/productCosts.js";
 import { ANALYTICS_HEAD, ANALYTICS_LISTS, ANALYTICS_MONEY, ANALYTICS_NUMERIC, ANALYTICS_TITLES, COST_LISTS, buildAnalyticsList } from "../lib/analyticsExports.js";
 
 const router = Router();
@@ -223,7 +226,15 @@ Object.assign(HEAD, ANALYTICS_HEAD);
 for (const key of ANALYTICS_NUMERIC) NUMERIC.add(key);
 for (const key of ANALYTICS_MONEY) MONEY_COLUMNS.add(key);
 
+// fix-ops: "Stock report" (Warehouses → export; costs only with Costs → view).
+LISTS.stockreport = "warehouses";
+TITLES.stockreport = { en: "Stock report", ar: "تقرير المخزون" };
+Object.assign(HEAD, STOCK_REPORT_HEAD);
+
 async function buildList(list, req, lang) {
+  if (list === "stockreport") {
+    return stockReportExport(req.user.organizationId, req.query, { lang, withCosts: await canSeeCosts(req), pick });
+  }
   const extraList = await buildExtraList(list, req, { lang, qatarStamp, pick });
   if (extraList) return extraList;
   const analyticsList = await buildAnalyticsList(list, req, { lang, qatarStamp, pick });

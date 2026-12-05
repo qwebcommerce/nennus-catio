@@ -2,10 +2,9 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { findBranchInOrg } from "../lib/orgScope.js";
 import { authMiddleware, requireModule } from "../middleware/auth.js";
-import { writeAudit } from "../lib/auditLog.js";
-import { lockStockRow, moveStock } from "../lib/stockLedger.js";
-import { toBaseQuantity, lineNames } from "../lib/stockUnits.js";
-import { fmt, lineAmount } from "../lib/money.js";
+import { lineNames } from "../lib/stockUnits.js";
+import { fmt } from "../lib/money.js";
+import { refuseManualStock } from "../lib/manualStock.js";
 import { hideCostsUnlessAllowed } from "../lib/productCosts.js";
 import { BUSY_RETRY, isDeadlockError } from "../lib/dbErrors.js";
 
@@ -13,8 +12,9 @@ import { BUSY_RETRY, isDeadlockError } from "../lib/dbErrors.js";
  * fix-inv: "Stock count & adjustment" → Adjustment (docs/testing/units-images-stock-adjust.md).
  *
  *   GET  /api/stock-adjustments?branchId=&limit=   history at a location, newest first
- *   POST /api/stock-adjustments                    { branchId, productId, variantId?, direction: ADD|REDUCE,
- *                                                    quantity, unit?: PIECE|CARTON|KG, reasonCode, note? }
+ *   POST /api/stock-adjustments                    fix-ops: refused, 403 MANUAL_STOCK_DISABLED (stock is
+ *                                                  changed only by purchases, transfers, damage, sales,
+ *                                                  returns). Past adjustments stay listed by the GET.
  *
  * Stock moves only through lib/stockLedger.js as an ADJUSTMENT movement (posted to the ledger like a
  * count difference: Inventory against Stock adjustments). An Add comes in at the location's current
@@ -36,6 +36,9 @@ export const ADJUST_REASONS = {
   GIFT: ["هدية / عينة", "Gift / sample"],
   CORRECTION: ["تصحيح", "Correction"],
   OTHER: ["أخرى", "Other"],
+  // fix-wo: write-off reasons (routes/stockWriteOffs.js; write-offs share this table, source WRITE_OFF)
+  THEFT: ["سرقة", "Theft"],
+  IN_STORE_USE: ["استخدام داخلي / عينة", "Used in-store / sample"],
 };
 
 function bad(errorAr, errorEn, code, status = 400, extra = {}) {
@@ -60,9 +63,6 @@ function send(res, e) {
   });
 }
 
-/** Stock units → what people read: "1.250 kg" or "12". */
-const shownQty = (qty, sellBy) => (sellBy === "WEIGHT" ? `${(Number(qty) / 1000).toFixed(3)} kg` : String(qty));
-
 function rowOut(a) {
   const sellBy = a.product?.sellBy || "PIECE";
   const names = lineNames(a.product, a.variant);
@@ -78,6 +78,7 @@ function rowOut(a) {
     productNameEn: names.en,
     sellBy,
     direction: a.direction,
+    source: a.source || "ADJUSTMENT",
     quantity: a.quantity,
     before: a.before,
     after: a.after,
@@ -124,119 +125,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.post("/", requireModule("warehouses", "edit"), async (req, res) => {
-  try {
-    const orgId = req.user.organizationId;
-    const body = req.body || {};
-    const branchId = String(body.branchId || req.user.branchId || "");
-    if (!branchId) throw bad("يجب اختيار الفرع", "Choose the till location", "BRANCH_REQUIRED");
-    // Same rule as the stock count: staff tied to a location adjust only that location.
-    if (req.user.role !== "ADMIN" && req.user.branchId && req.user.branchId !== branchId) {
-      throw bad("لا يمكن تعديل مخزون فرع آخر", "You can't adjust the stock of another location", "OTHER_BRANCH", 403);
-    }
-    const branch = await prisma.branch.findFirst({ where: { id: branchId, organizationId: orgId }, select: { id: true, name: true, nameEn: true } });
-    if (!branch) throw bad("فرع غير صالح", "Invalid branch", "BAD_BRANCH");
-
-    const direction = String(body.direction || "").toUpperCase();
-    if (direction !== "ADD" && direction !== "REDUCE") {
-      throw bad("اختر إضافة أو إنقاص", "Choose Add or Reduce", "DIRECTION_REQUIRED");
-    }
-    const reasonCode = String(body.reasonCode || "").toUpperCase();
-    if (!ADJUST_REASONS[reasonCode]) throw bad("اختر سبب التعديل", "Choose the reason for the adjustment", "REASON_REQUIRED");
-    const note = String(body.note ?? "").trim();
-    if (note.length > 300) throw bad("الملاحظة طويلة جداً (300 حرف كحد أقصى)", "The note is too long (at most 300 characters)", "NOTE_TOO_LONG");
-    if (reasonCode === "OTHER" && !note) throw bad("اكتب السبب عند اختيار «أخرى»", "Describe the reason when you choose Other", "NOTE_REQUIRED");
-
-    const product = await prisma.product.findFirst({
-      where: { id: String(body.productId || ""), organizationId: orgId },
-      include: { variants: { select: { id: true, label: true, labelEn: true, cost: true, piecesPerCarton: true } } },
-    });
-    if (!product) throw bad("المنتج غير موجود", "Product not found", "PRODUCT_NOT_FOUND", 404);
-    const variantId = body.variantId ? String(body.variantId) : null;
-    const variant = variantId ? product.variants.find((v) => v.id === variantId) : null;
-    if (variantId && !variant) throw bad("الحجم غير تابع للمنتج", "This variant is not on the product", "VARIANT_NOT_FOUND", 404);
-    if (!variantId && product.variants.length) {
-      throw bad("اختر الحجم — مخزون هذا المنتج لكل حجم", "This product keeps stock per variant. Choose the variant.", "VARIANT_REQUIRED");
-    }
-    const unit = body.unit || (product.sellBy === "WEIGHT" ? "KG" : "PIECE");
-    // Decimals follow the unit's kind: whole pieces / cartons, or kg with up to 3 decimals (grams).
-    const { baseQty } = toBaseQuantity({ product, variant, unit, quantity: body.quantity, label: lineNames(product, variant).en });
-    const names = lineNames(product, variant);
-    const reasonEn = ADJUST_REASONS[reasonCode][1];
-
-    const adj = await prisma.$transaction(async (tx) => {
-      const row = await lockStockRow(tx, { productId: product.id, variantId, branchId });
-      const before = Number(row.quantity) || 0;
-      if (direction === "REDUCE" && baseQty > before) {
-        throw bad(
-          `لا يمكن الإنقاص أكثر من الموجود (${shownQty(before, product.sellBy)})`,
-          `You can't reduce more than is on hand (${shownQty(before, product.sellBy)})`,
-          "NOT_ENOUGH_STOCK",
-          400,
-          { onHand: before },
-        );
-      }
-      // An Add comes in at the current average cost (else the purchase price): the average stays.
-      const ownCost = variant ? variant.cost ?? product.cost : product.cost;
-      const unitCost = row.unitCost != null ? Number(row.unitCost) : ownCost ?? null;
-      const moved = await moveStock(tx, {
-        orgId,
-        userId: req.user.sub,
-        productId: product.id,
-        variantId,
-        branchId,
-        delta: direction === "ADD" ? baseQty : -baseQty,
-        reason: "ADJUSTMENT",
-        note: `Adjustment (${reasonEn})${note ? `: ${note}` : ""}`,
-        receiptUnitCost: direction === "ADD" && unitCost != null ? unitCost : null,
-      });
-      const created = await tx.stockAdjustment.create({
-        data: {
-          organizationId: orgId,
-          branchId,
-          productId: product.id,
-          variantId,
-          direction,
-          quantity: baseQty,
-          before: moved.before,
-          after: moved.after,
-          reasonCode,
-          note: note || null,
-          unitCost,
-          value: unitCost != null ? lineAmount(unitCost, baseQty, product.sellBy) : null,
-          stockMovementId: moved.movementId,
-          userId: req.user.sub,
-        },
-        include: INCLUDE,
-      });
-      await writeAudit({
-        userId: req.user.sub,
-        action: "STOCK_ADJUST",
-        entityType: "StockAdjustment",
-        entityId: created.id,
-        branchId,
-        summary: `${direction === "ADD" ? "Add" : "Reduce"} ${shownQty(baseQty, product.sellBy)} ${names.en} at ${branch.nameEn || branch.name}: ${shownQty(moved.before, product.sellBy)} -> ${shownQty(moved.after, product.sellBy)}. Reason: ${reasonEn}${note ? ` (${note})` : ""}`,
-        meta: {
-          productId: product.id,
-          variantId,
-          product: names.en,
-          branchId,
-          direction,
-          quantity: baseQty,
-          before: moved.before,
-          after: moved.after,
-          reasonCode,
-          reason: reasonEn,
-          note: note || null,
-          stockMovementId: moved.movementId,
-        },
-      }, tx);
-      return created;
-    });
-    res.status(201).json(rowOut(adj));
-  } catch (e) {
-    return send(res, e);
-  }
-});
+// fix-ops: manual adjustments are switched off (lib/manualStock.js). The history above stays.
+router.post("/", requireModule("warehouses", "edit"), (_req, res) => refuseManualStock(res));
 
 export default router;
