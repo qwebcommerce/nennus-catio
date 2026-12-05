@@ -864,6 +864,11 @@ const EXACT = [
   ["الملاحظة طويلة جداً (300 حرف كحد أقصى)", "The note is too long (at most 300 characters)"],
   ["اكتب السبب عند اختيار «أخرى»", "Describe the reason when you choose Other"],
   ["الحجم غير تابع للمنتج", "This variant is not on the product"],
+  // ── fix-ops: stock is no longer changed by hand (routes/inventory.js, routes/stockAdjustments.js) ──
+  [
+    "لا يمكن تعديل المخزون يدوياً. تتغير الكميات فقط بالمشتريات والتحويلات والتالف والمبيعات والمرتجعات.",
+    "Stock can't be changed by hand. Quantities change only through purchases, transfers, damaged stock, sales and returns.",
+  ],
 ];
 
 const PATTERNS = [

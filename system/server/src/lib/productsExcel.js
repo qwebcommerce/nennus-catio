@@ -163,7 +163,7 @@ export function buildProductSampleExcelBuffer() {
     ["Features (Arabic)", "Optional. One feature per line inside the cell."],
     ["SKU", "Optional. Use a SKU code from the catalog."],
     ["Barcode", "Optional. Leave blank to generate one later in the product form."],
-    ["Stock", "Quantity for the branch selected when you import."],
+    ["Stock", "Opening stock of a NEW product at the branch selected when you import. Ignored for products that already exist: their stock changes only through purchases, transfers, damaged stock, sales and returns."],
     ["Stock threshold", "Low-stock alert level for that branch."],
     ["Pieces per carton", "Optional. A whole number of 2 or more; lets staff transfer by the carton."],
     ["Sold by", "Optional. The name of a sale unit, in English or Arabic (for example Piece or Weight (kg)). Leave blank to keep the product's unit."],
