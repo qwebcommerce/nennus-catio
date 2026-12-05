@@ -12,13 +12,14 @@ import { companyName, useCompanyProfile } from "../../utils/companyProfile.js";
  * islands so they read correctly inside Arabic text. `profile` overrides the cached profile
  * (documents that bring their own copy from the API).
  */
-export function CompanyHeader({ profile: override = null, className = "" }) {
+export function CompanyHeader({ profile: override = null, className = "", showLogo = true }) {
   const { t, locale } = useI18n();
   const cached = useCompanyProfile();
   const p = override?.nameEn || override?.nameAr ? override : cached;
   if (!p) return null;
   const name = companyName(p, locale);
-  const logo = p.logo?.dataUrl || null;
+  // fix-rcp: receipts hide the logo when Settings → Receipt content says so
+  const logo = showLogo ? p.logo?.dataUrl || null : null;
   const ltr = (v, testId) => <bdi dir="ltr" data-testid={testId}>{v}</bdi>;
   const sep = <span className="co-sep" aria-hidden="true"> · </span>;
   const contactLine = [

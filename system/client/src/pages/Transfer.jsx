@@ -398,6 +398,7 @@ export function TransferDetail() {
           {printing ? (
             <SimpleReceipt
               docKey="transfer-note"
+              kind="transfer"
               title={t("co.transferNote")}
               reference={row.reference}
               date={row.createdAt}

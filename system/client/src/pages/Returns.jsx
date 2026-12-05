@@ -275,15 +275,16 @@ export default function Returns() {
       {printRefund ? (
         <SimpleReceipt
           docKey="refund-receipt"
+          kind="refund"
           title={t("co.refundReceipt")}
           reference={`RF-${String(printRefund.id).slice(-8).toUpperCase()}`}
           date={printRefund.createdAt}
           facts={[
             [t("co.date"), formatDateTime(printRefund.createdAt, locale)],
             printRefund.sale ? [t("co.sale"), printRefund.sale.invoiceNumber || String(printRefund.sale.id).slice(0, 8)] : null,
-            printRefund.method ? [t("co.method"), statusLabel("payment", printRefund.method, locale)] : null,
+            printRefund.method ? [t("co.method"), statusLabel("payment", printRefund.method, locale), "", "payment"] : null,
             printRefund.branch ? [t("co.location"), branchDisplayName(printRefund.branch, locale)] : null,
-            printRefund.user ? [t("co.by"), (locale === "en" && printRefund.user.nameEn) || printRefund.user.name] : null,
+            printRefund.user ? [t("co.by"), (locale === "en" && printRefund.user.nameEn) || printRefund.user.name, "", "cashier"] : null,
           ]}
           lines={(printRefund.items || []).map((it) => ({
             name: productDisplayName(it.product, locale),

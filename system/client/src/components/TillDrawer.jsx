@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { api } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
 import { CompanyHeader } from "./docs/CompanyHeader.jsx";
+import { ReceiptHeaderLines } from "./docs/ReceiptParts.jsx";
+import { receiptTitle, useReceiptSettings } from "../utils/receiptSettings.js";
 
 /**
  * fix-hw: "Open drawer (no sale)". The browser cannot pulse the cash drawer: the till prints this
@@ -10,14 +12,16 @@ import { CompanyHeader } from "./docs/CompanyHeader.jsx";
  */
 export function DrawerSlip({ slip }) {
   const { t, locale } = useI18n();
+  const rs = useReceiptSettings(); // fix-rcp: logo, extra header lines and title from Settings → Receipt content
   if (!slip) return null;
   const when = new Date(slip.at).toLocaleString(locale === "en" ? "en-GB" : "ar-QA", { timeZone: "Asia/Qatar" });
   const who = (locale === "en" && slip.user?.nameEn) || slip.user?.name || "—";
   const where = (locale === "en" && slip.branch?.nameEn) || slip.branch?.name || "—";
   return (
     <div className="inv" data-testid="drawer-slip">
-      <CompanyHeader />
-      <h2 className="inv-title">{t("hw.drawer.slipTitle")}</h2>
+      <CompanyHeader showLogo={rs.showLogo} />
+      <ReceiptHeaderLines settings={rs} />
+      <h2 className="inv-title">{receiptTitle(rs, "drawer", locale, t("hw.drawer.slipTitle"))}</h2>
       <div className="inv-meta">
         <div>{t("hw.drawer.when")}: <bdi>{when}</bdi></div>
         <div>{t("hw.drawer.cashier")}: <bdi>{who}</bdi></div>

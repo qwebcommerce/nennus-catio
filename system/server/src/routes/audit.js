@@ -19,7 +19,7 @@ export const AUDIT_CATEGORIES = [
   { key: "sales", match: ["SALE_", "REFUND_", "ONLINE_REFUND", "ORDER_STATUS", "SALES_ORDER_", "B2B_", "COUPON_", "PROMOTION_", "PAYMENT_", "CUSTOMER_", "RELOCATION_", "BOOKING_", "GROOMING_"] },
   { key: "stock", match: ["STOCK_", "INVENTORY_", "PURCHASE_", "VAN_RETURN_", "DAMAGED_STOCK_", "LOW_STOCK_", "PRODUCT_", "CATALOG_", "CATEGORY_", "SUBCATEGORY_"] },
   { key: "users", match: ["USER_", "STAFF_", "PERMISSIONS_"] },
-  { key: "settings", match: ["ORG_SETTINGS_", "COMPANY_", "BRANCH_", "DELIVERY_", "PET_TYPE_", "VEHICLE_", "AUDIT_EXPORT"] },
+  { key: "settings", match: ["ORG_SETTINGS_", "COMPANY_", "RECEIPT_", "BRANCH_", "DELIVERY_", "PET_TYPE_", "VEHICLE_", "AUDIT_EXPORT"] },
 ];
 const CATEGORY_KEYS = AUDIT_CATEGORIES.map((c) => c.key);
 /** Journal postings (PostingAudit rows) appear in the list as this action, in the Accounting group. */

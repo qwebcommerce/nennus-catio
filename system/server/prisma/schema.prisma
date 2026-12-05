@@ -188,6 +188,8 @@ model Organization {
   couponBatches CouponBatch[]
   /// fix-co: company block + logo printed on every receipt (docs/testing/company-profile-receipts.md)
   companyProfile CompanyProfile?
+  /// fix-rcp: receipt content (header / footer lines, titles, what is shown) — docs/testing/receipt-settings.md
+  receiptSettings ReceiptSettings?
 }
 
 /// GCC VAT / tax pack per organization (default rate + receipt currency)
@@ -3752,4 +3754,41 @@ model StockAdjustment {
 
   @@index([organizationId, branchId, createdAt])
   @@index([productId])
+}
+
+// ------------------------------------------------------------------ fix-rcp
+// Receipt content set in Settings → "Receipt content" (docs/testing/receipt-settings.md).
+// No row → the defaults (today's receipt). Texts: EN / AR, each falls back to the other language.
+
+model ReceiptSettings {
+  id             String       @id @default(cuid())
+  organizationId String       @unique
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// NFR-13: optimistic-lock version, bumped on every write
+  version        Int          @default(1)
+  /// Lines printed below the company block (VAT / TRN, opening hours, website / social), one per line.
+  headerEn       String?
+  headerAr       String?
+  /// Footer message, e.g. "Thank you for shopping with us".
+  footerEn       String?
+  footerAr       String?
+  /// Return / exchange policy text.
+  policyEn       String?
+  policyAr       String?
+  /// WhatsApp / contact line.
+  contactEn      String?
+  contactAr      String?
+  /// Title overrides per receipt kind: { "sale": { "en": "...", "ar": "..." }, ... }; empty → built-in title.
+  titles         Json?
+  showLogo       Boolean      @default(true)
+  showCashier    Boolean      @default(true)
+  showCustomer   Boolean      @default(true)
+  showPayments   Boolean      @default(true)
+  showSku        Boolean      @default(false)
+  showDiscounts  Boolean      @default(true)
+  showSavings    Boolean      @default(false)
+  /// Code of the receipt number at the bottom: NONE | BARCODE | QR
+  receiptCode    String       @default("NONE")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 }

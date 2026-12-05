@@ -869,6 +869,8 @@ const EXACT = [
     "لا يمكن تعديل المخزون يدوياً. تتغير الكميات فقط بالمشتريات والتحويلات والتالف والمبيعات والمرتجعات.",
     "Stock can't be changed by hand. Quantities change only through purchases, transfers, damaged stock, sales and returns.",
   ],
+  // ── fix-rcp: receipt content settings (routes/receiptSettings.js) ──
+  ["قيمة غير صالحة في إعدادات الإيصال", "Invalid value in the receipt settings"],
 ];
 
 const PATTERNS = [
@@ -967,6 +969,8 @@ const PATTERNS = [
   // Appointments / grooming
   { ar: "لا يمكن تحويل موعد بحالة {a} إلى {b}", en: "A {a} booking cannot become {b}" },
   { ar: "يمكن إلغاء الحجز حتى {n} ساعة قبل موعده. يرجى التواصل معنا.", en: "Bookings can be cancelled up to {n} hours before they start. Please contact us." },
+  // fix-rcp: receipt content settings (routes/receiptSettings.js)
+  { ar: "عدد الأسطر كبير جداً (الحد {n} أسطر)", en: "Too many lines (at most {n} lines)" },
 ];
 
 /** Internal or mixed-language texts that stand for one of the messages above. */
