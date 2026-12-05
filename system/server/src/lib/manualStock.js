@@ -9,6 +9,7 @@
  *   - PATCH /api/inventory/:productId/:branchId     with quantity / delta (the low-stock level still saves)
  *   - PATCH /api/inventory/variants/:id/:branchId   with quantity / delta
  * Past adjustments and counts stay in the tables, the movement history, the audit log and the GL.
+ * fix-wo: the only manual reduce is a stock write-off with a reason (routes/stockWriteOffs.js).
  */
 export const MANUAL_STOCK_DISABLED = Object.freeze({
   error: "لا يمكن تعديل المخزون يدوياً. تتغير الكميات فقط بالمشتريات والتحويلات والتالف والمبيعات والمرتجعات.",

@@ -28,7 +28,9 @@ export const BUSINESS_FILE_MIMES = ["image/jpeg", "image/png", "image/webp", "ap
 // fix-gl: JOURNAL_ATTACHMENT = supporting document of an accounting journal.
 export const FILE_PURPOSES = ["PO_ATTACHMENT", "PAYMENT_PROOF", "JOURNAL_ATTACHMENT",
   // fix-co: the company logo printed on receipts (lib/companyProfile.js; already a small PNG here).
-  "COMPANY_LOGO"];
+  "COMPANY_LOGO",
+  // fix-wo: optional photo of a stock write-off (routes/stockWriteOffs.js).
+  "WRITE_OFF_PHOTO"];
 
 /** Methods paid by bank transfer: a proof file is required (owner decision). */
 const PROOF_REQUIRED = new Set(["BANK_TRANSFER", "BANK"]);
@@ -157,6 +159,11 @@ export async function fileAccess(file) {
   if (file.purchaseOrderId) return { rules: [["purchasing", "view"]] };
   // fix-gl: journal attachments open with Accounting → view.
   if (file.journalEntryId) return { rules: [["accounting", "view"]] };
+  // fix-wo: a stock write-off photo opens with Stock write-off → view.
+  if (file.purpose === "WRITE_OFF_PHOTO") {
+    const used = await prisma.stockAdjustment.count({ where: { photoFileId: file.id } });
+    return used ? { rules: [["stockWriteOff", "view"]] } : { rules: [], unattached: true };
+  }
   const [ledger, bill, supplierPay, soPay, prepay, b2bReceipt] = await Promise.all([
     prisma.customerAccountLedger.count({ where: { proofFileId: file.id } }),
     prisma.supplierBill.count({ where: { proofFileId: file.id } }),
