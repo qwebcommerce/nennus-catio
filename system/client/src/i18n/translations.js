@@ -28,6 +28,8 @@ import { locEntries } from "./translationsLoc.js";
 import { invEntries } from "./translationsInv.js";
 // fix-pos: till product search (touch) and held carts modal
 import { posEntries } from "./translationsPos.js";
+// fix-ops: toasts, supplier form, stock report (merged last: renames win)
+import { opsEntries } from "./translationsOps.js";
 
 const entries = [
   ["common.loading", "جاري التحميل...", "Loading..."],
@@ -1195,7 +1197,7 @@ const entries = [
 ];
 
 const ROOT = {};
-for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries]) {
+for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries, ...opsEntries]) {
   const parts = path.split(".");
   let cur = ROOT;
   for (let i = 0; i < parts.length - 1; i++) {

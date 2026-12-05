@@ -4,8 +4,8 @@ import { findBranchInOrg } from "../lib/orgScope.js";
 import { authMiddleware, requireModule } from "../middleware/auth.js";
 import { writeAudit } from "../lib/auditLog.js";
 import { executeInventoryTransfer } from "../lib/inventoryTransfer.js";
-import { lockStockRow, setStockCount } from "../lib/stockLedger.js";
-import { fmt } from "../lib/money.js";
+import { lockStockRow } from "../lib/stockLedger.js";
+import { refuseManualStock } from "../lib/manualStock.js";
 import { toApi } from "../lib/moneyFields.js";
 import { listLowStock } from "../lib/lowStock.js";
 import { BUSY_RETRY, isDeadlockError } from "../lib/dbErrors.js";
@@ -22,87 +22,9 @@ router.get("/low-stock", async (req, res) => {
   res.json(await listLowStock(prisma, req.user.organizationId, branchId || null));
 });
 
-router.post("/reconcile", requireModule("warehouses", "edit"), async (req, res) => {
-  const { branchId, lines } = req.body || {};
-  const bid = branchId || req.user.branchId;
-  if (!bid) return res.status(400).json({ error: "يجب اختيار الفرع" });
-  if (!Array.isArray(lines) || !lines.length) {
-    return res.status(400).json({ error: "لا توجد بنود" });
-  }
-  if (req.user.role !== "ADMIN" && req.user.branchId && req.user.branchId !== bid) {
-    return res.status(403).json({ error: "لا يمكن الجرد لفرع آخر" });
-  }
-  const orgId = req.user.organizationId;
-  const br = await findBranchInOrg(prisma, orgId, bid);
-  if (!br) return res.status(400).json({ error: "فرع غير صالح" });
-
-  // Only lines that change quantity write a movement (full catalogue posts are common from the UI).
-  const normalized = [];
-  for (const line of lines) {
-    const productId = String(line.productId || "");
-    if (!productId) continue;
-    const q = Number(line.quantity);
-    if (!Number.isInteger(q) || q < 0) {
-      return res.status(400).json({
-        error: "الكمية المعدودة يجب أن تكون عدداً صحيحاً",
-        errorAr: "الكمية المعدودة يجب أن تكون عدداً صحيحاً",
-        errorEn: "A counted quantity must be a whole number of zero or more",
-      });
-    }
-    const pr = await prisma.product.findFirst({
-      where: { id: productId, organizationId: orgId },
-      include: { variants: { select: { id: true } } },
-    });
-    if (!pr) return res.status(400).json({ error: `منتج غير صالح: ${productId}` });
-    const variantId = line.variantId ? String(line.variantId) : null;
-    if (variantId && !pr.variants.some((v) => v.id === variantId)) {
-      return res.status(400).json({ error: `الحجم غير تابع للمنتج: ${pr.name}`, errorEn: `Variant is not on ${pr.name}` });
-    }
-    // A product with variants keeps its stock per variant; a product-level count would start a second stock.
-    if (!variantId && pr.variants.length) continue;
-    normalized.push({ productId, variantId, quantity: q });
-  }
-  if (!normalized.length) {
-    return res.status(400).json({ error: "لا توجد بنود" });
-  }
-  const note = String(req.body?.reason || req.body?.note || "Stock count").trim().slice(0, 300) || "Stock count";
-
-  try {
-    const changes = await prisma.$transaction(
-      async (tx) => {
-        const out = [];
-        for (const line of normalized) {
-          const r = await setStockCount(tx, {
-            orgId,
-            userId: req.user.sub,
-            productId: line.productId,
-            variantId: line.variantId,
-            branchId: bid,
-            quantity: line.quantity,
-            note,
-          });
-          if (r.delta) out.push({ ...line, before: r.before, delta: r.delta });
-        }
-        return out;
-      },
-      { maxWait: 15000, timeout: 60000 },
-    );
-    await writeAudit({
-      userId: req.user.sub,
-      action: "INVENTORY_RECONCILE",
-      entityType: "Inventory",
-      entityId: bid,
-      branchId: bid,
-      // fix-inv: the reason / note given with the count is part of the audit entry.
-      summary: `Stock count: ${changes.length} of ${normalized.length} lines changed${note !== "Stock count" ? `. Reason: ${note}` : ""}`,
-      meta: { reason: note, changes: changes.slice(0, 100) },
-    });
-    res.json({ ok: true, changed: changes.length });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "فشل الجرد";
-    res.status(e?.status || 400).json({ error: msg, ...(e?.errorEn ? { errorAr: e.errorAr, errorEn: e.errorEn } : {}) });
-  }
-});
+// fix-ops: the stock count no longer changes stock ("Stock report" is read-only). Counted
+// differences used to be written here as ADJUSTMENT movements; past counts stay in the history.
+router.post("/reconcile", requireModule("warehouses", "edit"), (_req, res) => refuseManualStock(res));
 
 /**
  * One-step transfer with a transfer record (lib/inventoryTransfer.js). Body: { fromBranchId, toBranchId,
@@ -148,13 +70,12 @@ router.post("/transfer", requireModule("warehouses", "edit"), async (req, res) =
 });
 
 /**
- * Staff adjustment (FR-17) and low-stock level (FR-92) for one balance.
- * Body: { quantity? (counted number) | delta? (+/-), reason (required when stock changes), minStockLevel?, variantId? }
- * A stock change writes an ADJUSTMENT movement and an audit row; it never overwrites stock silently.
+ * Low-stock level (FR-92) for one balance. Body: { minStockLevel?, variantId? }.
+ * fix-ops: a stock change (quantity / delta) is refused with 403 MANUAL_STOCK_DISABLED: quantities
+ * change only through purchases, transfers, damaged stock, sales and returns (lib/manualStock.js).
  */
 async function adjustBalance(req, res, { productId, variantId, branchId }) {
   const { quantity, delta, minStockLevel } = req.body || {};
-  const reason = String(req.body?.reason ?? "").trim().slice(0, 300);
   const orgId = req.user.organizationId;
   const br = await findBranchInOrg(prisma, orgId, branchId);
   if (!br) return res.status(404).json({ error: "غير موجود" });
@@ -180,47 +101,11 @@ async function adjustBalance(req, res, { productId, variantId, branchId }) {
   }
   const wantsQty = quantity != null && quantity !== "";
   const wantsDelta = delta != null && delta !== "" && Number(delta) !== 0;
-  if ((wantsQty || wantsDelta) && !variantId && pr.variants.length) {
-    return res.status(400).json({
-      error: "اختر الحجم — مخزون هذا المنتج لكل حجم",
-      errorAr: "اختر الحجم — مخزون هذا المنتج لكل حجم",
-      errorEn: "This product keeps stock per variant. Choose the variant.",
-    });
-  }
+  if (wantsQty || wantsDelta) return refuseManualStock(res);
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      let change = null;
-      if (wantsQty || wantsDelta) {
-        const row = await lockStockRow(tx, { productId, variantId, branchId });
-        const target = wantsQty ? Number(quantity) : Number(row.quantity) + Number(delta);
-        if (wantsDelta && !Number.isInteger(Number(delta))) {
-          const err = new Error("الكمية يجب أن تكون عدداً صحيحاً");
-          err.status = 400;
-          err.errorAr = err.message;
-          err.errorEn = "The change must be a whole number";
-          throw err;
-        }
-        if (target !== Number(row.quantity) && !reason) {
-          const err = new Error("اذكر سبب تعديل المخزون");
-          err.status = 400;
-          err.errorAr = err.message;
-          err.errorEn = "Give a reason for the stock adjustment";
-          err.code = "ADJUSTMENT_REASON_REQUIRED";
-          throw err;
-        }
-        change = await setStockCount(tx, {
-          orgId,
-          userId: req.user.sub,
-          productId,
-          variantId,
-          branchId,
-          quantity: target,
-          note: reason,
-        });
-      } else {
-        await lockStockRow(tx, { productId, variantId, branchId });
-      }
+      await lockStockRow(tx, { productId, variantId, branchId });
       if (level != null) {
         if (variantId) {
           await tx.variantStock.update({
@@ -243,19 +128,8 @@ async function adjustBalance(req, res, { productId, variantId, branchId }) {
             where: { productId_branchId: { productId, branchId } },
             include: { product: true, branch: true },
           });
-      return { row, change };
+      return { row };
     });
-    if (result.change?.delta) {
-      await writeAudit({
-        userId: req.user.sub,
-        action: "STOCK_ADJUSTMENT",
-        entityType: variantId ? "VariantStock" : "Inventory",
-        entityId: result.row.id,
-        branchId,
-        summary: `Adjust ${pr.nameEn || pr.name}${variantId ? ` (${result.row.variant?.labelEn || result.row.variant?.label || variantId})` : ""}: ${result.change.before} -> ${result.change.after} (${result.change.delta > 0 ? "+" : ""}${result.change.delta}). Reason: ${reason}`,
-        meta: { productId, variantId, before: result.change.before, after: result.change.after, delta: result.change.delta, reason },
-      });
-    }
     if (level != null) {
       await writeAudit({
         userId: req.user.sub,
@@ -267,8 +141,7 @@ async function adjustBalance(req, res, { productId, variantId, branchId }) {
         meta: { productId, variantId, minStockLevel: level },
       });
     }
-    const change = result.change && result.change.unitCost !== undefined ? { ...result.change, unitCost: fmt(result.change.unitCost) } : result.change;
-    res.json({ ...toApi(variantId ? "VariantStock" : "Inventory", result.row), adjustment: change });
+    res.json({ ...toApi(variantId ? "VariantStock" : "Inventory", result.row), adjustment: null });
   } catch (e) {
     res.status(e?.status || 400).json({
       error: e instanceof Error ? e.message : "فشل التعديل",

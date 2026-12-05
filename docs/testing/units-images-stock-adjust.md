@@ -1,5 +1,7 @@
 # "Sold by" units, uploaded extra images, stock count & adjustment
 
+> **Superseded (December 2026):** the count and adjustment parts were replaced by the read-only Stock report; manual stock changes are refused. See `stock-report-toasts.md`.
+
 Branch `fix-inv`. Three changes to the stock screens:
 
 1. **"Sold by" units** are a list the organisation manages, not two fixed options.

@@ -35,7 +35,7 @@ import {
   storageEnabled,
   uploadObject,
 } from "../lib/storage.js";
-import { setStockCount } from "../lib/stockLedger.js";
+import { lockStockRow, setStockCount } from "../lib/stockLedger.js";
 // fix-pp: purchase prices, margins, who sees costs (docs/testing/product-pricing.md).
 import {
   averageCosts,
@@ -438,19 +438,25 @@ async function runProductImportFromRows({ orgId, userId, branchId, rows, asDraft
         created += 1;
       }
 
-      // Stock from the sheet is a counted quantity: the difference is written as an ADJUSTMENT movement (FR-17).
+      // Stock from the sheet is the opening stock of a NEW product (an ADJUSTMENT movement, FR-17).
+      // fix-ops: for a product that already exists the stock column is ignored (stock is never
+      // overwritten by hand); only its low-stock level is updated.
       const hasVariants = await prisma.productVariant.count({ where: { productId } });
       if (!hasVariants) {
         await prisma.$transaction(async (tx) => {
-          await setStockCount(tx, {
-            orgId,
-            userId,
-            productId,
-            branchId,
-            quantity: stockQty,
-            note: "Product import",
-            unitCost: costRaw,
-          });
+          if (existing) {
+            await lockStockRow(tx, { productId, branchId });
+          } else {
+            await setStockCount(tx, {
+              orgId,
+              userId,
+              productId,
+              branchId,
+              quantity: stockQty,
+              note: "Product import",
+              unitCost: costRaw,
+            });
+          }
           await tx.inventory.update({
             where: { productId_branchId: { productId, branchId } },
             data: { minStockLevel: minStock },
