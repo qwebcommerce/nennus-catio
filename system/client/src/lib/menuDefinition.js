@@ -29,7 +29,6 @@ export const MENU_SECTIONS = [
       { id: "dashboard", to: "/dashboard", icon: "dashboard", label: "menu.item.dashboard", route: "menu" },
       { id: "analytics", to: "/analytics", icon: "analytics", label: "menu.item.analytics", show: { mod: "finance.view" } },
       { id: "reports", to: "/reports", icon: "reports", label: "menu.item.reports", show: { perm: "reports" } },
-      { id: "sales", to: "/sales", icon: "sales", label: "menu.item.sales", show: { any: [{ perm: "pos" }, { perm: "reports" }] } },
       { id: "alerts", to: "/alerts", icon: "bell", label: "menu.item.alerts", badge: "alerts" },
     ],
   },
@@ -38,6 +37,8 @@ export const MENU_SECTIONS = [
     icon: "pos",
     items: [
       { id: "pos", to: "/pos", end: true, icon: "pos", label: "menu.item.pos", show: { perm: "pos" } },
+      // fix-pos: Sales history sits with the till (was under Overview); same route and rule.
+      { id: "sales", to: "/sales", icon: "sales", label: "menu.item.sales", show: { any: [{ perm: "pos" }, { perm: "reports" }] } },
       { id: "b2b", to: "/pos/b2b", icon: "purchases", label: "menu.item.b2b", show: { mod: "b2b.view" } },
       { id: "salesOrders", to: "/sales-orders", icon: "purchases", label: "menu.item.salesOrders", show: { mod: "salesOrders.view" } },
       // fix-rf: was can("productsView"), but the route (and /api/online-orders) need Website orders → view.
