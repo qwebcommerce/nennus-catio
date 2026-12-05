@@ -204,6 +204,8 @@ export async function stockMovements(orgId, { productId, variantId = null, branc
       transfer: { select: { reference: true } },
       vanReturn: { select: { reference: true } },
       salesOrder: { select: { reference: true } },
+      // fix-wo: a stock write-off shows its reason
+      stockAdjustment: { select: { source: true, reasonCode: true, note: true } },
     },
   });
   return rows.map((m) => ({
@@ -218,6 +220,9 @@ export async function stockMovements(orgId, { productId, variantId = null, branc
     userName: m.user?.name || m.user?.email || "",
     userNameEn: m.user?.nameEn || m.user?.name || m.user?.email || "",
     reference: m.transfer?.reference || m.vanReturn?.reference || m.salesOrder?.reference || "",
+    // fix-wo: WRITE_OFF for a stock write-off (reason code and note), else the movement reason.
+    kind: m.stockAdjustment?.source === "WRITE_OFF" ? "WRITE_OFF" : m.reason,
+    writeOff: m.stockAdjustment?.source === "WRITE_OFF" ? { reasonCode: m.stockAdjustment.reasonCode, note: m.stockAdjustment.note || "" } : null,
   }));
 }
 

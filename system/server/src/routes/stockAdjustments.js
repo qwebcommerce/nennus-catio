@@ -36,6 +36,9 @@ export const ADJUST_REASONS = {
   GIFT: ["هدية / عينة", "Gift / sample"],
   CORRECTION: ["تصحيح", "Correction"],
   OTHER: ["أخرى", "Other"],
+  // fix-wo: write-off reasons (routes/stockWriteOffs.js; write-offs share this table, source WRITE_OFF)
+  THEFT: ["سرقة", "Theft"],
+  IN_STORE_USE: ["استخدام داخلي / عينة", "Used in-store / sample"],
 };
 
 function bad(errorAr, errorEn, code, status = 400, extra = {}) {
@@ -75,6 +78,7 @@ function rowOut(a) {
     productNameEn: names.en,
     sellBy,
     direction: a.direction,
+    source: a.source || "ADJUSTMENT",
     quantity: a.quantity,
     before: a.before,
     after: a.after,

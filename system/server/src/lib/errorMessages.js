@@ -871,6 +871,17 @@ const EXACT = [
   ],
   // ── fix-rcp: receipt content settings (routes/receiptSettings.js) ──
   ["قيمة غير صالحة في إعدادات الإيصال", "Invalid value in the receipt settings"],
+  // ── fix-wo: stock write-off (routes/stockWriteOffs.js) ──
+  ["لا يمكنك شطب مخزون موقع آخر", "You can't write off the stock of another location"],
+  ["اختر الموقع", "Choose the location"],
+  ["هذا الموقع غير نشط", "This location is not active"],
+  ["اختر سبب الشطب", "Choose the reason for the write-off"],
+  ["هذا المنتج لا يحمل مخزوناً", "This product does not keep stock"],
+  ["المنتج غير نشط — لا يمكن شطبه", "This product is not active and can't be written off"],
+  ["الصورة غير موجودة — ارفعها مرة أخرى", "The photo was not found. Upload it again."],
+  ["الصورة يجب أن تكون JPEG أو PNG أو WebP", "The photo must be a JPEG, PNG or WebP image"],
+  ["معرّف الطلب مطلوب", "The request id is missing"],
+  ["معرّف الطلب مستخدم من قبل", "This request id was already used"],
 ];
 
 const PATTERNS = [
@@ -971,6 +982,8 @@ const PATTERNS = [
   { ar: "يمكن إلغاء الحجز حتى {n} ساعة قبل موعده. يرجى التواصل معنا.", en: "Bookings can be cancelled up to {n} hours before they start. Please contact us." },
   // fix-rcp: receipt content settings (routes/receiptSettings.js)
   { ar: "عدد الأسطر كبير جداً (الحد {n} أسطر)", en: "Too many lines (at most {n} lines)" },
+  // ── fix-wo: stock write-off over the quantity on hand ──
+  { ar: "لا يمكن شطب أكثر من الموجود ({n})", en: "You can't write off more than is on hand ({n})" },
 ];
 
 /** Internal or mixed-language texts that stand for one of the messages above. */

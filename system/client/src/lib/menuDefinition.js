@@ -96,6 +96,8 @@ export const MENU_SECTIONS = [
         route: { mod: "warehouses.view" },
       },
       { id: "count", to: "/count", icon: "count", label: "menu.item.count", show: { perm: "stockCount" } },
+      // fix-wo: stock write-offs (damaged, expired, lost, theft, in-store use; reduce only)
+      { id: "writeOffs", to: "/stock-writeoffs", icon: "returns", label: "menu.item.writeOffs", testId: "nav-writeoffs", show: { mod: "stockWriteOff.view" } },
       { id: "damaged", to: "/damaged-stock", icon: "returns", label: "menu.item.damaged", show: { mod: "returns.view" } },
     ],
   },

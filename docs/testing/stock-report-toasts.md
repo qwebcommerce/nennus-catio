@@ -68,7 +68,7 @@ Stock changes only through purchases / goods received, transfers, van returns an
 and opening stock on new products. Past `StockAdjustment` rows, `ADJUSTMENT` movements, their journals and the audit log are kept.
 The demo data no longer makes manual adjustments (the "Carton" sale unit stays). Demo load → remove still leaves every table identical.
 
-Open point: a shop no longer has a way to write off damaged or lost stock except through van returns / damaged stock.
+Open point (solved by `stock-write-off.md`): a shop had no way to write off damaged or lost stock except through van returns / damaged stock.
 
 ## Tests
 

@@ -11,6 +11,8 @@ import { formatDateTime } from "../utils/qatarDate.js";
 import { printDocument } from "../utils/printDocument.js";
 import { downloadExport } from "../components/BizShared.jsx";
 import { CompanyHeader } from "../components/docs/CompanyHeader.jsx";
+// fix-wo: the "Write off" action (the report itself stays read-only)
+import StockWriteOffDialog from "../components/StockWriteOffDialog.jsx";
 import "./Ops.css";
 
 /**
@@ -41,6 +43,10 @@ export default function Count() {
   const [open, setOpen] = useState(null);
   const [exporting, setExporting] = useState("");
   const canExport = canModule("warehouses", "export");
+  // fix-wo: write-off dialog ({ item } or {} for the page button) and a reload after a write-off.
+  const canWriteOff = canModule("stockWriteOff", "create");
+  const [writeOff, setWriteOff] = useState(null);
+  const [reload, setReload] = useState(0);
   const en = locale === "en";
   const nm = (ar, e) => (en ? e || ar : ar || e) || "";
 
@@ -70,7 +76,7 @@ export default function Count() {
       .catch((e) => { if (live) { setData(null); setError(e.message || t("errors.generic")); } })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [query]);
+  }, [query, reload]);
 
   const rows = useMemo(() => {
     const list = data?.rows || [];
@@ -97,7 +103,7 @@ export default function Count() {
       const el = document.querySelector(`[data-count-key="${CSS.escape(hit.key)}"]`);
       el?.focus();
     }, 50);
-  }, true);
+  }, !writeOff);
 
   const doExport = async (format) => {
     setExporting(format);
@@ -164,6 +170,12 @@ export default function Count() {
               </>
             ) : null}
             <button type="button" className="btn-touch ux-btn ux-btn--primary" onClick={() => printDocument({ delayMs: 100 })} data-testid="sr-print">{t("ops.sr.print")}</button>
+            {canWriteOff ? (
+              <button type="button" className="btn-touch ux-btn ux-btn--danger" onClick={() => setWriteOff({})} data-testid="sr-writeoff">{t("wo.actionLong")}</button>
+            ) : null}
+            {canModule("stockWriteOff", "view") ? (
+              <Link to="/stock-writeoffs" className="btn-touch ux-btn ops-sr-linkbtn" data-testid="sr-writeoff-history">{t("wo.historyLink")}</Link>
+            ) : null}
           </div>
         </div>
         {error ? <div role="alert" className="vr-alert" data-testid="sr-error">{error}</div> : null}
@@ -227,12 +239,23 @@ export default function Count() {
                       >
                         {open === r.key ? t("ops.sr.hide") : t("ops.sr.history")}
                       </button>
+                      {canWriteOff && location !== ALL && r.onHand > 0 && r.isActive ? (
+                        <button
+                          type="button"
+                          className="btn-touch ux-btn ops-sr-wo"
+                          onClick={() => setWriteOff({ item: r })}
+                          aria-label={t("wo.rowAction", { name: nm(r.name, r.nameEn) })}
+                          data-testid="sr-row-writeoff"
+                        >
+                          {t("wo.action")}
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                   {open === r.key ? (
                     <tr className="dashboard-print-hide">
                       <td colSpan={cols}>
-                        <Movements row={r} branchId={location === ALL ? "" : location} />
+                        <Movements row={r} branchId={location === ALL ? "" : location} key={reload} />
                       </td>
                     </tr>
                   ) : null}
@@ -243,6 +266,15 @@ export default function Count() {
           {!loading && !rows.length ? <p className="vr-muted" data-testid="sr-empty">{t("ops.sr.empty")}</p> : null}
         </div>
       </div>
+      {canWriteOff ? (
+        <StockWriteOffDialog
+          open={Boolean(writeOff)}
+          branchId={location === ALL ? "" : location}
+          item={writeOff?.item || null}
+          onClose={() => setWriteOff(null)}
+          onSaved={() => setReload((n) => n + 1)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -265,9 +297,13 @@ function Movements({ row, branchId }) {
   return (
     <ul className="ops-sr-moves" data-testid="sr-moves">
       {list.map((m) => (
-        <li key={m.id} data-testid="sr-move" data-reason={m.reason}>
+        <li key={m.id} data-testid="sr-move" data-reason={m.reason} data-kind={m.kind || m.reason}>
           <span className="ops-sr-moves__when">{formatDateTime(m.createdAt, locale)}</span>
-          <span className="ops-sr-moves__what">{t(`ops.sr.reason.${m.reason}`)}{m.reference ? ` · ${m.reference}` : ""}</span>
+          <span className="ops-sr-moves__what">
+            {m.writeOff ? t("wo.move", { reason: t(`wo.reason.${m.writeOff.reasonCode}`) }) : t(`ops.sr.reason.${m.reason}`)}
+            {m.writeOff?.note ? ` · ${m.writeOff.note}` : ""}
+            {m.reference ? ` · ${m.reference}` : ""}
+          </span>
           <strong dir="ltr" className={m.quantityDelta < 0 ? "ops-sr-out" : "ops-sr-in"}>{m.shown}</strong>
           <span className="vr-muted">{en ? m.branchNameEn : m.branchName}{m.userName ? ` · ${en ? m.userNameEn : m.userName}` : ""}</span>
         </li>

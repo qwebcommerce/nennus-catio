@@ -3116,6 +3116,8 @@ model BusinessFile {
   b2bReceiptProofs        B2bReceipt[]            @relation("B2bReceiptProof")
   /// fix-co: the company logo (purpose COMPANY_LOGO).
   companyLogoOf           CompanyProfile[]        @relation("CompanyLogo")
+  /// fix-wo: the photo of a stock write-off (purpose WRITE_OFF_PHOTO).
+  writeOffPhotoOf         StockAdjustment?        @relation("WriteOffPhoto")
   /// fix-gl: supporting document of a journal.
   journalEntryId          String?
   journalEntry            JournalEntry?           @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
@@ -3751,9 +3753,18 @@ model StockAdjustment {
   userId          String?
   user            User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt       DateTime             @default(now())
+  /// fix-wo: ADJUSTMENT (manual add / reduce, switched off) or WRITE_OFF (stock write-off, reduce only)
+  source           String        @default("ADJUSTMENT")
+  /// fix-wo: the client's request id of a write-off (a double tap or a retry saves once)
+  clientMutationId String?
+  /// fix-wo: optional photo of a write-off (BusinessFile, purpose WRITE_OFF_PHOTO)
+  photoFileId      String?       @unique
+  photoFile        BusinessFile? @relation("WriteOffPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
 
+  @@unique([organizationId, clientMutationId])
   @@index([organizationId, branchId, createdAt])
   @@index([productId])
+  @@index([organizationId, source, createdAt])
 }
 
 // ------------------------------------------------------------------ fix-rcp

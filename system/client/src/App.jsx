@@ -40,6 +40,8 @@ import Vehicles from "./pages/Vehicles.jsx";
 import Transfer, { TransferDetail, TransferHistory } from "./pages/Transfer.jsx";
 import VehicleDashboard, { DamagedStockPage } from "./pages/VehicleDashboard.jsx";
 import Count from "./pages/Count.jsx";
+// fix-wo: stock write-offs
+import StockWriteOffs from "./pages/StockWriteOffs.jsx";
 import Cash from "./pages/Cash.jsx";
 import Audit from "./pages/Audit.jsx";
 import Alerts from "./pages/Alerts.jsx";
@@ -447,6 +449,8 @@ export default function App() {
               </Protected>
             }
           />
+          {/* fix-wo: stock write-offs (list + dialog) */}
+          <Route path="/stock-writeoffs" element={<Protected module={["stockWriteOff", "view"]}><StockWriteOffs /></Protected>} />
           <Route
             path="/cash"
             element={

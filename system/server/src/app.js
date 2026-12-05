@@ -36,6 +36,8 @@ import saleUnitRoutes from "./routes/saleUnits.js";
 import stockAdjustmentRoutes from "./routes/stockAdjustments.js";
 // fix-ops: read-only stock report (docs/testing/stock-report-toasts.md)
 import stockReportRoutes from "./routes/stockReport.js";
+// fix-wo: stock write-off (damaged, expired, lost, theft, in-store use; reduce only)
+import stockWriteOffRoutes from "./routes/stockWriteOffs.js";
 import purchaseOrderRoutes from "./routes/purchaseOrders.js";
 import shopRoutes from "./routes/shop.js";
 import groomingShopRoutes from "./routes/groomingShop.js";
@@ -201,6 +203,8 @@ app.use("/api/sale-units", saleUnitRoutes);
 app.use("/api/stock-adjustments", stockAdjustmentRoutes);
 // fix-ops
 app.use("/api/stock-report", stockReportRoutes);
+// fix-wo: stock write-off (docs/testing/stock-write-off.md)
+app.use("/api/stock-writeoffs", stockWriteOffRoutes);
 app.use("/api/purchase-orders", purchaseOrderExtraRoutes);
 app.use("/api/purchase-orders", purchaseOrderRoutes);
 app.use("/api/sales-orders", salesOrderRoutes);

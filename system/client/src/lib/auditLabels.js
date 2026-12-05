@@ -127,6 +127,8 @@ const ACTIONS = {
   STOCK_ADJUSTMENT: ["تعديل مخزون", "Stock adjustment"],
   // fix-inv: stock adjustment (Add / Reduce with a reason) and "Sold by" units
   STOCK_ADJUST: ["تعديل مخزون (إضافة / إنقاص)", "Stock adjusted (add / reduce)"],
+  // fix-wo: stock write-off (damaged, expired, lost, theft, in-store use, other)
+  STOCK_WRITE_OFF: ["شطب مخزون", "Stock written off"],
   PRODUCT_UNIT_CREATE: ["إضافة وحدة بيع", "Sale unit created"],
   PRODUCT_UNIT_UPDATE: ["تعديل وحدة بيع", "Sale unit updated"],
   PRODUCT_UNIT_DELETE: ["حذف وحدة بيع", "Sale unit deleted"],
@@ -187,7 +189,7 @@ const TYPES = {
   VanReturn: ["مرتجع فان", "Van return"],
   AuditLog: ["سجل التدقيق", "Audit log"],
   // fix-inv
-  StockAdjustment: ["تعديل مخزون", "Stock adjustment"],
+  StockAdjustment: ["تعديل / شطب مخزون", "Stock adjustment / write-off"],
   SaleUnit: ["وحدة بيع", "Sale unit"],
   // fix-rcp
   ReceiptSettings: ["محتوى الإيصال", "Receipt content"],

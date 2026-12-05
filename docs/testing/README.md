@@ -201,5 +201,6 @@ Each feature has its own write-up in this folder:
 | "Sold by" units managed per organisation, uploaded extra product images, stock count & adjustment (add / reduce with a reason) | `units-images-stock-adjust.md` |
 | Till product search on the touch terminal (results stay open, fit above the touch keyboard), held carts in a modal, Sales history in Selling | `pos-search-held-carts.md` |
 | Read-only Stock report (replaces stock count & adjustment; manual stock changes removed), toasts on setup / stock screens, Add supplier form | `stock-report-toasts.md` |
+| Stock write-off (damaged, expired, lost, theft, used in-store, other): reduce only, with a reason, from the Stock report; Write-offs list, GL and audit | `stock-write-off.md` |
 
 To explain access to the client, open **Setup & admin → Who sees what** in the staff app and print it.
