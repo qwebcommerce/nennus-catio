@@ -227,10 +227,10 @@ html:not([data-theme="light"]) button.btn-touch[style*="surface2"]:not(:disabled
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 
-/* ── Toasts (premium, top-right) ── */
+/* ── Toasts (premium, top-right) ── fix-tu: always top-right (also in Arabic), above dialogs and the till ── */
 .toast-stack {
   position: fixed;
-  z-index: 10050;
+  z-index: 20000;
   top: max(16px, env(safe-area-inset-top, 0px));
   right: max(16px, env(safe-area-inset-right, 0px));
   left: auto;
@@ -325,9 +325,11 @@ html:not([data-theme="light"]) .toast--info .toast__icon {
 .toast__close {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  margin: -2px -4px 0 0;
+  /* fix-tu: 44 px touch target (the POS is a touch screen). */
+  width: 44px;
+  height: 44px;
+  margin: -10px;
+  margin-inline-start: 0;
   border: none;
   border-radius: 8px;
   background: transparent;
