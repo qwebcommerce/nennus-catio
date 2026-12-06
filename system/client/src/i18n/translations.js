@@ -33,6 +33,8 @@ import { opsEntries } from "./translationsOps.js";
 import { rcpEntries } from "./translationsRcp.js";
 // fix-wo: stock write-off
 import { woEntries } from "./translationsWo.js";
+// fix-pui: the till's two-panel layout (merged last: renames win)
+import { puiEntries } from "./translationsPui.js";
 
 const entries = [
   ["common.loading", "جاري التحميل...", "Loading..."],
@@ -173,7 +175,7 @@ const entries = [
 
   ["pos.title", "نقطة البيع (POS)", "Point of sale (POS)"],
   ["pos.branch", "الفرع", "Branch"],
-  ["pos.searchPlaceholder", "ابحث بالاسم أو SKU لإضافة منتج…", "Search by name or SKU to add…"],
+  ["pos.searchPlaceholder", "اسم الصنف / الباركود / رمز الصنف", "Item name/Barcode/Itemcode"],
   ["pos.searchNoResults", "لا نتائج", "No results"],
   ["pos.searchHint", "اكتب للبحث ثم اختر منتجاً", "Type to search, then pick a product"],
   ["pos.inStock", "متوفر: {{n}}", "In stock: {{n}}"],
@@ -1200,7 +1202,7 @@ const entries = [
 ];
 
 const ROOT = {};
-for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries, ...opsEntries, ...rcpEntries, ...woEntries]) {
+for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries, ...opsEntries, ...rcpEntries, ...woEntries, ...puiEntries]) {
   const parts = path.split(".");
   let cur = ROOT;
   for (let i = 0; i < parts.length - 1; i++) {

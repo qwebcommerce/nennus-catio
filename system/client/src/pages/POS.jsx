@@ -3,12 +3,10 @@ import { isTillKind } from "../lib/locationKinds.js";
 import PosSubNav from "../components/PosSubNav.jsx";
 import { Link } from "react-router-dom";
 import { api } from "../api/client.js";
-import { PosCartPanel } from "../components/PosCartPanel.jsx";
 import { InvoicePrint } from "../components/InvoicePrint.jsx";
 import {
   PAYMENT_METHOD_IDS,
   PaymentMethodIconGroup,
-  PaymentSectionHeading,
   SPLIT_PAYMENT_METHOD_IDS,
   SplitPaymentToggle,
 } from "../components/PaymentMethodControls.jsx";
@@ -30,20 +28,34 @@ import { lineDirhams, riyals, toDirhams } from "../utils/money.js";
 import { TillDeliveryFields, emptyTillDelivery, tillDeliveryBody } from "../components/TillDeliveryFields.jsx";
 import { printDocument } from "../utils/printDocument.js";
 import { DrawerSlip, OpenDrawerButton } from "../components/TillDrawer.jsx";
+import { Barcode, Building2, Camera, FileText, Menu, Percent, Plus, RefreshCw, Scissors, Settings as SettingsIcon, SlidersHorizontal } from "lucide-react";
+import { useToast } from "../context/ToastContext.jsx";
+import PosCartTable from "../components/pos/PosCartTable.jsx";
+import PosProductGrid, { productStock } from "../components/pos/PosProductGrid.jsx";
+import PosCustomerPicker from "../components/pos/PosCustomerPicker.jsx";
+import PosCameraScan from "../components/pos/PosCameraScan.jsx";
+import UxDialog from "../components/UxDialog.jsx";
+import { AddCustomerDialog, DiscountDialog, GroomingDialog, HoldDialog, ItemPromptDialog, SettingsDialog, TermsDialog } from "../components/pos/PosDialogs.jsx";
+import { usePosTerminalSettings } from "../components/pos/posTerminalSettings.js";
+import { cartLineKey } from "../store/cartStore.js";
+import "../components/pos/PosLayout.css";
 
 function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
 export default function POS() {
-  const { classFor } = usePrintSettings();
+  const { classFor, sizes: paperSizes, setSizes: setPaperSizes } = usePrintSettings();
+  const { showToast } = useToast();
+  // fix-pui: settings of this terminal (auto-print, default customer).
+  const [terminal, setTerminal] = usePosTerminalSettings();
   const { label: currencyLabel } = useOrgCurrency();
   const { t, locale } = useI18n();
   const dlg = useUxDialog();
   const branchId = useActiveBranchId();
   const branchName = useActiveBranchLabel(locale);
   const { activeBranch, branches, setActiveBranchId, canChooseBranch } = useBranchContext();
-  const { user, canModule, isManager } = useAuth();
+  const { user, can, canModule, isManager } = useAuth();
   const isManagerish = Boolean(isManager);
   /** Complimentary goods: manager / owner (complimentary → create). The server checks it again. */
   const canGiveFree = canModule("complimentary", "create");
@@ -95,11 +107,21 @@ export default function POS() {
   const [lastSale, setLastSale] = useState(null);
   const [msg, setMsg] = useState("");
   const [customers, setCustomers] = useState([]);
-  const [customerId, setCustomerId] = useState("");
+  const [customerId, setCustomerId] = useState(() => terminal.defaultCustomerId || "");
+  const resetCustomer = () => setCustomerId(terminal.defaultCustomerId || "");
+  // fix-pui: the till's dialogs and the phone's Cart / Products tabs.
+  const [discountOpen, setDiscountOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
+  const [holdOpen, setHoldOpen] = useState(false);
+  const [addCustomerOpen, setAddCustomerOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [groomingOpen, setGroomingOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState("cart");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   // fix-rb: till sale "for delivery" (becomes a delivery job on the assignment screen).
   const [tillDelivery, setTillDelivery] = useState(emptyTillDelivery);
-  const [quickCustomerName, setQuickCustomerName] = useState("");
   const [discountInput, setDiscountInput] = useState("");
   const [holdLabel, setHoldLabel] = useState("");
   const [heldList, setHeldList] = useState([]);
@@ -201,19 +223,21 @@ export default function POS() {
     if (branchId) setBranchCart(branchId);
   }, [branchId, setBranchCart]);
 
-  useEffect(() => {
+  const loadSession = useCallback(() => {
     if (!branchId || typeof navigator === "undefined" || !navigator.onLine) {
       setOpenCashSession(null);
       return;
     }
-    const loadSession = () => {
-      const q = new URLSearchParams();
-      q.set("branchId", branchId);
-      api(`/api/cash-sessions/open?${q.toString()}`)
-        .then((s) => setOpenCashSession(s || null))
-        .catch(() => setOpenCashSession(null));
-    };
+    const q = new URLSearchParams();
+    q.set("branchId", branchId);
+    api(`/api/cash-sessions/open?${q.toString()}`)
+      .then((s) => setOpenCashSession(s || null))
+      .catch(() => setOpenCashSession(null));
+  }, [branchId]);
+
+  useEffect(() => {
     loadSession();
+    if (!branchId) return undefined;
     const onFocus = () => loadSession();
     const onAlerts = () => loadSession();
     window.addEventListener("focus", onFocus);
@@ -222,7 +246,7 @@ export default function POS() {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("alerts-changed", onAlerts);
     };
-  }, [branchId]);
+  }, [branchId, loadSession]);
 
   const needsCashSessionWarning = useMemo(() => {
     if (openCashSession) return false;
@@ -283,6 +307,27 @@ export default function POS() {
       .slice(0, 14);
   }, [search, products, categoryId]);
 
+  /**
+   * fix-pui: every add goes through the till's stock rule (no more than the location holds); a refused
+   * add says why in a toast instead of doing nothing.
+   */
+  const tryAdd = useCallback(
+    (p, qty = 1, opts = {}) => {
+      const variant = opts.variant || null;
+      const stock = Number(variant ? variant.stocks?.[0]?.quantity ?? 0 : p.inventories?.[0]?.quantity ?? 0);
+      const key = cartLineKey(p.id, variant?.id);
+      const inCart = useCartStore.getState().items.find((i) => i.lineKey === key)?.quantity ?? 0;
+      if (inCart + qty > stock) {
+        const name = productDisplayName(p, locale);
+        showToast(stock > 0 ? t("pui.onlyInStock", { name, n: p.sellBy === "WEIGHT" ? stock / 1000 : stock }) : t("pui.outOfStock", { name }), "error");
+        return false;
+      }
+      addProduct(p, qty, opts);
+      return true;
+    },
+    [addProduct, showToast, t, locale],
+  );
+
   const pickSearchProduct = useCallback(
     (p, { refocus = true } = {}) => {
       if (!p) return;
@@ -294,18 +339,49 @@ export default function POS() {
         setSearch("");
         setSearchOpen(false);
         setMsg("");
-        return;
+        return true;
       }
-      addProduct(p, 1);
+      const ok = tryAdd(p, 1);
       setSearch("");
       setSearchOpen(false);
       setSearchHighlight(0);
-      setMsg("");
+      if (ok) setMsg("");
       // fix-pos: after a finger tap the box is not focused again (the touch keyboard stays down).
       if (refocus) searchInputRef.current?.focus();
+      return ok;
     },
-    [addProduct]
+    [tryAdd]
   );
+
+  /** A card of the product grid: variants / weight goods ask first, the rest go straight in. */
+  const pickCard = useCallback(
+    (p) => {
+      if (!(productStock(p) > 0)) {
+        showToast(t("pui.outOfStock", { name: productDisplayName(p, locale) }), "error");
+        return;
+      }
+      const variants = (p.variants || []).filter((v) => v.isActive !== false);
+      if (variants.length || p.sellBy === "WEIGHT") {
+        setSalePrompt(p);
+        setPromptVariantId((variants.find((v) => Number(v.stocks?.[0]?.quantity ?? 0) > 0) || variants[0])?.id || "");
+        setPromptKg("1");
+        return;
+      }
+      if (tryAdd(p, 1)) setMsg("");
+    },
+    [tryAdd, showToast, t, locale],
+  );
+
+  /** The "+" next to the item box: adds the highlighted search result (there is no quick-add product). */
+  const addHighlighted = () => {
+    if (search.trim() && searchHits.length) {
+      pickSearchProduct(searchHits[searchHighlight] || searchHits[0]);
+      return;
+    }
+    setSearchOpen(true);
+    searchInputRef.current?.focus();
+    if (search.trim()) showToast(t("pos.searchNoResults"), "info");
+  };
 
   useEffect(() => {
     setSearchHighlight(0);
@@ -397,16 +473,22 @@ export default function POS() {
         }
       }
       if (p && variant && p.sellBy !== "WEIGHT") {
-        addProduct(p, 1, { variant });
         setSearch("");
         setSearchOpen(false);
+        if (!tryAdd(p, 1, { variant })) {
+          scanBeep(false);
+          return;
+        }
         setMsg("");
         scanBeep(true);
         flashScan(true, `${productDisplayName(p, locale)} · ${locale === "en" ? variant.labelEn || variant.label : variant.label}`);
         return;
       }
       if (p) {
-        pickSearchProduct(p);
+        if (pickSearchProduct(p) === false) {
+          scanBeep(false);
+          return;
+        }
         scanBeep(true);
         flashScan(true, productDisplayName(p, locale));
         return;
@@ -415,7 +497,7 @@ export default function POS() {
       setMsg(t("pos.barcodeMiss", { code }));
       flashScan(false, t("pos.barcodeMiss", { code }));
     },
-    [products, pickSearchProduct, addProduct, flashScan, locale, t],
+    [products, pickSearchProduct, tryAdd, flashScan, locale, t],
   );
 
   useBarcodeScanner(onScan, true);
@@ -531,7 +613,8 @@ export default function POS() {
       });
       setHoldLabel("");
       clearCart();
-      setCustomerId("");
+      resetCustomer();
+      setHoldOpen(false);
       setDeliveryAddress("");
       setDiscountInput("");
       setOrderNote("");
@@ -659,6 +742,7 @@ export default function POS() {
       }
       if (!tillDelivery.address.trim()) {
         setMsg(t("pos.deliveryAddressRequired"));
+        setOptionsOpen(true);
         return;
       }
     }
@@ -691,12 +775,14 @@ export default function POS() {
         .filter((r) => r.amount > 0);
       if (parsed.length < 2) {
         setMsg(t("pos.splitMismatch"));
+        setOptionsOpen(true);
         return;
       }
       // The server needs the split rows to add up to the bill exactly (whole dirhams).
       const sum = parsed.reduce((s, x) => s + toDirhams(x.amount), 0);
       if (sum !== toDirhams(amountDue)) {
         setMsg(t("pos.splitMismatch"));
+        setOptionsOpen(true);
         return;
       }
       const badSplit = parsed.some((r) => !["CASH", "CARD", "ONLINE"].includes(r.method));
@@ -783,7 +869,8 @@ export default function POS() {
       setLastSale(sale);
       setCopyDone(false);
       clearCart();
-      setCustomerId("");
+      resetCustomer();
+      setOptionsOpen(false);
       setDeliveryAddress("");
       setTillDelivery(emptyTillDelivery());
       setDiscountInput("");
@@ -807,9 +894,11 @@ export default function POS() {
         .then(setCustomers)
         .catch(() => {});
       setDrawerSlip(null);
+      loadSession();
       // One print per sale, after the logo has loaded; with Chrome's --kiosk-printing it goes
-      // straight to the receipt printer and its driver opens the cash drawer.
-      printDocument({ delayMs: 200 });
+      // straight to the receipt printer and its driver opens the cash drawer. fix-pui: unless this
+      // terminal turned auto-print off (Settings); "Print again" is on the last-sale bar.
+      if (terminal.autoPrint) printDocument({ delayMs: 200 });
     } catch (e) {
       setMsg(e.message || t("pos.saleFailed"));
     } finally {
@@ -817,56 +906,148 @@ export default function POS() {
     }
   };
 
+
+  // ------------------------------------------------------------------ fix-pui: layout helpers
+  const sessionSales = openCashSession?._count?.sales;
+  const totalQty = items.reduce((s, i) => s + (i.sellBy === "WEIGHT" ? i.quantity / 1000 : i.quantity), 0);
+  const discountShown = riyals(toDirhams(discountNum) + toDirhams(promoDiscount));
+  const previousDue = selectedCustomer ? Number(selectedCustomer.accountBalance || 0) : 0;
+  const optionsActive = splitEnabled || tillDelivery.on || wholeFree || payNowInput.trim() !== "";
+  const cashChange =
+    cashTendered.trim() !== "" && round2(Number.parseFloat(String(cashTendered).replace(",", ".")) || 0) + 0.001 >= amountDue
+      ? round2(round2(Number.parseFloat(String(cashTendered).replace(",", ".")) || 0) - amountDue)
+      : null;
+  const branchLabel = (b) => `${(locale === "en" ? b.nameEn || b.name : b.name) || b.id} · ${t(`branches.kind.${b.kind || "SHOP"}`)}`;
+
+  const askChangeTill = async () => {
+    if (items.length && !(await dlg.ask({ title: t("pos.changeTillLocation"), message: t("pos.changeTillConfirm"), confirmLabel: t("pos.changeTillLocation"), testId: "dlg-pos-till" }))) return false;
+    return true;
+  };
+  const reopenTillChooser = async () => {
+    if (!(await askChangeTill())) return;
+    setTillConfirmedId("");
+    try {
+      sessionStorage.removeItem(tillKey);
+    } catch {
+      /* ignore */
+    }
+  };
+  const switchTill = async (id) => {
+    if (!id || id === activeBranch?.id) return;
+    if (!(await askChangeTill())) return;
+    chooseTill(id);
+  };
+  const choosePayment = (m) => {
+    setPaymentMethod(m);
+    setPayNowInput("");
+    setMsg("");
+    if (m === "PAYMENT_LINK") setOptionsOpen(true);
+  };
+  const addPromptItem = () => {
+    if (!salePrompt) return;
+    const variant = (salePrompt.variants || []).find((v) => v.id === promptVariantId) || null;
+    const kg = Number(String(promptKg).replace(",", "."));
+    const qty = salePrompt.sellBy === "WEIGHT" ? Math.round(kg * 1000) : 1;
+    if (salePrompt.sellBy === "WEIGHT" && (!Number.isFinite(qty) || qty < 1)) {
+      setMsg(t("pos.weightKg"));
+      return;
+    }
+    if (tryAdd(salePrompt, qty, { variant })) setSalePrompt(null);
+  };
+  const inputBox = {
+    minHeight: 44,
+    padding: "0 12px",
+    borderRadius: 12,
+    border: "1px solid var(--border)",
+    background: "var(--bg)",
+    color: "var(--text)",
+  };
+
+  /** The one field the chosen payment method needs, shown next to the pay buttons. */
+  const methodField = splitEnabled ? (
+    <div className="pui-pay__field pui-pay__split" data-testid="pos-split-summary">
+      <strong>{t("pos.splitShort")}</strong>
+      <span>
+        {t("pos.splitSum")}: {splitSum.toFixed(2)} / {amountDue.toFixed(2)} {currencyLabel}
+      </span>
+    </div>
+  ) : paymentMethod === "CASH" ? (
+    <label className="pui-pay__field">
+      <span>{t("pos.cashReceived")}</span>
+      <input type="text" inputMode="decimal" value={cashTendered} onChange={(e) => setCashTendered(e.target.value)} placeholder={amountDue.toFixed(2)} data-testid="pos-cash-received" />
+      {cashChange != null ? (
+        <span className="pui-pay__change" data-testid="pos-change-due">
+          {t("pos.changeDue")} {cashChange.toFixed(2)} {currencyLabel}
+        </span>
+      ) : null}
+    </label>
+  ) : paymentMethod === "BANK_TRANSFER" ? (
+    <label className="pui-pay__field">
+      <span>{t("so.transferReference")}</span>
+      <input type="text" value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} placeholder={t("so.transferReferenceHint")} aria-label={t("so.transferReference")} />
+    </label>
+  ) : paymentMethod === "FAWRAN" || paymentMethod === "PAYMENT_LINK" ? (
+    <label className="pui-pay__field">
+      <span>{t("pos.paymentReference")}</span>
+      <input type="text" value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} placeholder={t("pos.paymentReferenceHint")} />
+    </label>
+  ) : paymentMethod === "ON_DELIVERY" && !tillDelivery.on ? (
+    <label className="pui-pay__field">
+      <span>{t("pos.deliveryAddress")} *</span>
+      <input type="text" value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} placeholder={t("pos.deliveryAddressPh")} required />
+    </label>
+  ) : null;
+
   return (
-    <div className="pos-page-root">
-      <PosSubNav />
-      <div className="pos-top-bar">
+    <div className="pos-page-root pui-root">
+      <div className="pos-top-bar pui-topbar">
+        <button type="button" className="pui-menu-btn" onClick={() => window.dispatchEvent(new Event("app:menu-toggle"))} aria-label={t("nav.menu")} data-testid="pos-menu-btn">
+          <Menu size={22} aria-hidden />
+        </button>
         <h1 className="pos-top-bar__title">{t("pos.title")}</h1>
-        <PosProductSearch
-          inputRef={searchInputRef}
-          search={search}
-          setSearch={setSearch}
-          open={searchOpen}
-          setOpen={setSearchOpen}
-          hits={searchHits}
-          highlight={searchHighlight}
-          setHighlight={setSearchHighlight}
-          onPick={pickSearchProduct}
-          t={t}
-          locale={locale}
-          currencyLabel={currencyLabel}
-        />
-        {categories.length > 0 ? (
-          <select
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className="pos-top-bar__select"
-            aria-label={t("products.category")}
+        <PosSubNav />
+        <div className="pui-topbar__tools">
+          {todayAppointments.length || groomingError ? (
+            <button type="button" className="pui-tool" onClick={() => setGroomingOpen(true)} data-testid="pos-grooming-open">
+              <Scissors size={18} aria-hidden /> {t("pui.groomingToday", { n: todayAppointments.length })}
+            </button>
+          ) : null}
+          {can("refunds") ? (
+            <Link to="/returns" className="pui-tool" data-testid="pos-refunds-link">
+              {t("pui.refunds")}
+            </Link>
+          ) : null}
+          {tillOpen && canOpenDrawer ? (
+            <OpenDrawerButton
+              branchId={branchId}
+              className="pui-tool"
+              onOpened={(slip) => {
+                setDrawerSlip(slip);
+                printDocument({ delayMs: 200 }).finally(() => setTimeout(() => setDrawerSlip(null), 1600));
+              }}
+            />
+          ) : null}
+          {isManagerish ? (
+            <Link to="/settings/devices" className="pui-tool" data-testid="pos-devices-link">
+              {t("hw.devices.short")}
+            </Link>
+          ) : null}
+          <button type="button" className="pui-tool" onClick={() => loadProducts()} aria-label={t("pos.refresh")} title={t("pos.refresh")}>
+            <RefreshCw size={18} aria-hidden />
+          </button>
+          <button
+            type="button"
+            className={`pui-tool${heldList.length ? " is-on" : ""}`}
+            onClick={() => {
+              loadHeldCarts();
+              setHeldOpen(true);
+            }}
+            aria-haspopup="dialog"
+            data-testid="held-open"
           >
-            <option value="">{t("pos.categoryAll")}</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {catalogLabel(c)}
-              </option>
-            ))}
-          </select>
-        ) : null}
-        <button type="button" className="btn-touch" onClick={() => loadProducts()} style={{ background: "var(--surface2)" }}>
-          {t("pos.refresh")}
-        </button>
-        <button
-          type="button"
-          className="btn-touch"
-          onClick={() => {
-            loadHeldCarts();
-            setHeldOpen(true);
-          }}
-          style={{ background: heldList.length ? "var(--accent)" : "var(--surface2)", color: heldList.length ? "#fff" : undefined }}
-          aria-haspopup="dialog"
-          data-testid="held-open"
-        >
-          {t("pos.held.open", { n: heldList.length })}
-        </button>
+            {t("pos.held.open", { n: heldList.length })}
+          </button>
+        </div>
       </div>
       <HeldCartsDialog
         open={heldOpen}
@@ -881,208 +1062,193 @@ export default function POS() {
         currencyLabel={currencyLabel}
       />
 
-      {scanFlash ? (
-        <div
-          className={`pos-scan-flash ${scanFlash.ok ? "is-ok" : "is-miss"}`}
-          role={scanFlash.ok ? "status" : "alert"}
-          data-testid="scan-flash"
-          key={scanFlash.at}
-        >
-          {scanFlash.ok ? `✓ ${scanFlash.text}` : scanFlash.text}
-        </div>
-      ) : null}
-
-      {needsCashSessionWarning ? (
-        <div
-          className="card"
-          role="alert"
-          style={{
-            margin: "0 0 8px",
-            padding: "10px 14px",
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 10,
-            alignItems: "center",
-            background: "color-mix(in srgb, var(--danger, #c62828) 12%, var(--surface))",
-            borderColor: "var(--danger, #c62828)",
-          }}
-        >
-          <span style={{ flex: 1, fontSize: 13 }}>{t("pos.cashSessionRequired")}</span>
-          <Link to="/cash" className="btn-touch" style={{ background: "var(--accent)", color: "#fff", textDecoration: "none" }}>
-            {t("nav.funds")}
-          </Link>
-        </div>
-      ) : null}
-
-      {salePrompt ? (
-        <div className="card" style={{ margin: "0 0 8px", padding: 14, display: "grid", gap: 8 }}>
-          <strong>{productDisplayName(salePrompt, locale)}</strong>
-          {(salePrompt.variants || []).filter((v) => v.isActive !== false).length ? (
-            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span>{t("pos.variant")}</span>
-              <select value={promptVariantId} onChange={(e) => setPromptVariantId(e.target.value)}>
-                {(salePrompt.variants || [])
-                  .filter((v) => v.isActive !== false)
-                  .map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {(locale === "en" ? v.labelEn || v.label : v.label)} · {Number(v.price).toFixed(2)} · {t("pos.inStock", { n: v.stocks?.[0]?.quantity ?? 0 })}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          ) : null}
-          {salePrompt.sellBy === "WEIGHT" ? (
-            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span>{t("pos.weightKg")}</span>
-              <input value={promptKg} inputMode="decimal" onChange={(e) => setPromptKg(e.target.value)} />
-            </label>
-          ) : null}
-          <div style={{ display: "flex", gap: 8 }}>
-            <button
-              type="button"
-              className="btn-touch"
-              style={{ background: "var(--accent)", color: "#fff" }}
-              onClick={() => {
-                const variant = (salePrompt.variants || []).find((v) => v.id === promptVariantId) || null;
-                const kg = Number(String(promptKg).replace(",", "."));
-                const qty = salePrompt.sellBy === "WEIGHT" ? Math.round(kg * 1000) : 1;
-                if (salePrompt.sellBy === "WEIGHT" && (!Number.isFinite(qty) || qty < 1)) {
-                  setMsg(t("pos.weightKg"));
-                  return;
-                }
-                addProduct(salePrompt, qty, { variant });
-                setSalePrompt(null);
-              }}
-            >
-              {t("pos.addToCart")}
-            </button>
-            <button type="button" className="btn-touch" style={{ background: "var(--surface2)" }} onClick={() => setSalePrompt(null)}>
-              {t("common.cancel")}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {!tillConfirmed ? (
-        <div className="card" role="dialog" aria-modal="true" style={{ margin: "0 0 8px", padding: 14, display: "grid", gap: 10 }}>
-          <strong>{t("pos.chooseTillLocation")}</strong>
-          <span style={{ fontSize: 13, color: "var(--muted)" }}>{t("pos.chooseTillLocationHint")}</span>
-          {tillChoices.length ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {tillChoices.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  className="btn-touch"
-                  style={{ background: b.id === activeBranch?.id ? "var(--accent)" : "var(--surface2)", color: b.id === activeBranch?.id ? "#fff" : undefined }}
-                  onClick={() => chooseTill(b.id)}
-                >
-                  {(locale === "en" ? b.nameEn || b.name : b.name) || b.id} · {t(`branches.kind.${b.kind || "SHOP"}`)}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <span role="alert">{t("pos.tillLocationRequired")}</span>
-          )}
-        </div>
-      ) : !tillOpen ? (
-        <div className="card" role="alert" style={{ margin: "0 0 8px", padding: "10px 14px", fontSize: 13 }}>
+      {tillConfirmed && !tillOpen ? (
+        <div className="pui-alert" role="alert">
           {t("pos.tillLocationRequired")}
         </div>
-      ) : (
-        <div className="card" style={{ margin: "0 0 8px", padding: "10px 14px", fontSize: 13, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <strong>{branchName || "—"}</strong>
-          <span style={{ color: "var(--muted)" }}>{t(`branches.kind.${tillKind}`)}</span>
-          {canOpenDrawer ? (
-            <OpenDrawerButton
-              branchId={branchId}
-              onOpened={(slip) => {
-                setDrawerSlip(slip);
-                printDocument({ delayMs: 200 }).finally(() => setTimeout(() => setDrawerSlip(null), 1600));
-              }}
-            />
+      ) : null}
+
+      <div className="pui-tabs" role="tablist" aria-label={t("pos.title")}>
+        <button type="button" role="tab" aria-selected={mobileTab === "cart"} className={mobileTab === "cart" ? "is-on" : ""} onClick={() => setMobileTab("cart")} data-testid="pos-tab-cart">
+          {t("pui.tab.cart", { n: items.length })}
+        </button>
+        <button type="button" role="tab" aria-selected={mobileTab === "products"} className={mobileTab === "products" ? "is-on" : ""} onClick={() => setMobileTab("products")} data-testid="pos-tab-products">
+          {t("pui.tab.products")}
+        </button>
+      </div>
+
+      <div className="pos-grid pui-main" data-tab={mobileTab}>
+        <section className="pui-panel pui-panel--cart" aria-label={t("cart.title")} data-testid="pos-cart-panel">
+          {scanFlash ? (
+            <div className={`pos-scan-flash ${scanFlash.ok ? "is-ok" : "is-miss"}`} role={scanFlash.ok ? "status" : "alert"} data-testid="scan-flash" key={scanFlash.at}>
+              {scanFlash.ok ? `✓ ${scanFlash.text}` : scanFlash.text}
+            </div>
           ) : null}
-          {isManagerish ? (
-            <Link to="/settings/devices" className="btn-touch" style={{ background: "var(--surface2)", textDecoration: "none" }} data-testid="pos-devices-link">
-              {t("hw.devices.short")}
-            </Link>
-          ) : null}
-          {tillChoices.length > 1 ? (
-            <button
-              type="button"
-              className="btn-touch"
-              style={{ marginInlineStart: "auto", background: "var(--surface2)" }}
-              onClick={async () => {
-                if (items.length && !(await dlg.ask({ title: t("pos.changeTillLocation"), message: t("pos.changeTillConfirm"), confirmLabel: t("pos.changeTillLocation"), testId: "dlg-pos-till" }))) return;
-                setTillConfirmedId("");
-                try {
-                  sessionStorage.removeItem(tillKey);
-                } catch {
-                  /* ignore */
-                }
-              }}
+          <div className="pui-row pui-row--1">
+            <div className="pui-group pui-loc">
+              {tillConfirmed ? (
+                <button type="button" className="pui-addon" onClick={reopenTillChooser} aria-label={t("pos.changeTillLocation")} title={t("pos.changeTillLocation")}>
+                  <Building2 size={20} aria-hidden />
+                </button>
+              ) : (
+                <span className="pui-addon pui-addon--icon" aria-hidden>
+                  <Building2 size={20} />
+                </span>
+              )}
+              <select
+                className="pui-input pui-select"
+                value={tillConfirmed ? activeBranch?.id || "" : ""}
+                onChange={(e) => switchTill(e.target.value)}
+                disabled={tillChoices.length < 2 && tillConfirmed}
+                aria-label={t("pui.location")}
+                data-testid="pos-location-select"
+              >
+                {!tillConfirmed ? <option value="">{t("pos.chooseTillLocation")}</option> : null}
+                {tillChoices.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {branchLabel(b)}
+                  </option>
+                ))}
+                {tillConfirmed && activeBranch && !tillChoices.some((b) => b.id === activeBranch.id) ? (
+                  <option value={activeBranch.id}>{branchLabel(activeBranch)}</option>
+                ) : null}
+              </select>
+            </div>
+            <div
+              className="pui-number"
+              title={t("pui.sessionSales")}
+              aria-label={`${t("pui.sessionSales")}: ${sessionSales ?? "—"}`}
+              data-testid="pos-session-sales"
             >
-              {t("pos.changeTillLocation")}
-            </button>
-          ) : null}
-        </div>
-      )}
+              <span className="pui-number__k">{t("pui.sessionSalesShort")}</span>
+              <span className="pui-number__v">{sessionSales ?? "—"}</span>
+            </div>
+          </div>
 
-      {groomingError ? (
-        <div className="card" role="alert" style={{ margin: "0 0 8px", padding: "10px 14px", fontSize: 13 }}>
-          {t("pos.todayGrooming")}: {groomingError}
-        </div>
-      ) : null}
+          <div className="pui-row pui-row--2">
+            <PosCustomerPicker
+              customers={customers}
+              value={customerId}
+              onChange={(id) => {
+                setCustomerId(id);
+                const c = customers.find((x) => x.id === id);
+                if (c?.address && String(c.address).trim()) setDeliveryAddress(String(c.address).trim());
+              }}
+              onFound={(c) => setCustomers((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]))}
+              onAdd={() => setAddCustomerOpen(true)}
+              t={t}
+            />
+            <div className="pui-group pui-item">
+              <span className="pui-addon pui-addon--icon" aria-hidden>
+                <Barcode size={20} />
+              </span>
+              <PosProductSearch
+                inputRef={searchInputRef}
+                search={search}
+                setSearch={setSearch}
+                open={searchOpen}
+                setOpen={setSearchOpen}
+                hits={searchHits}
+                highlight={searchHighlight}
+                setHighlight={setSearchHighlight}
+                onPick={pickSearchProduct}
+                t={t}
+                locale={locale}
+                currencyLabel={currencyLabel}
+              />
+              <button type="button" className="pui-addon pui-addon--primary" onClick={() => setCameraOpen(true)} aria-label={t("pui.camera.open")} title={t("pui.camera.open")} data-testid="pos-camera-open">
+                <Camera size={20} aria-hidden />
+              </button>
+              <button type="button" className="pui-addon pui-addon--primary pui-addon--end" onClick={addHighlighted} aria-label={t("pui.addItem")} title={t("pui.addItem")} data-testid="pos-add-item">
+                <Plus size={22} strokeWidth={2.6} aria-hidden />
+              </button>
+            </div>
+          </div>
 
-      {todayAppointments.length > 0 ? (
-        <div className="card" style={{ margin: "0 0 8px", padding: "10px 14px" }}>
-          <div style={{ fontWeight: 800, marginBottom: 6 }}>{t("pos.todayGrooming")}</div>
-          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-            {todayAppointments.slice(0, 6).map((row) => (
-              <li key={row.id} style={{ fontSize: 13 }}>
-                {new Date(row.startAt).toLocaleTimeString(locale === "en" ? "en-GB" : "ar-QA", { timeZone: "Asia/Qatar", hour: "2-digit", minute: "2-digit" })}
-                {" · "}
-                {row.customer?.name || "—"}
-                {row.petName ? ` · ${row.petName}` : ""}
-                {row.service?.name ? ` · ${row.service.name}` : ""}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+          <div className="pui-due-row">
+            <div className="pui-due" data-testid="pos-previous-due">
+              {t("pui.previousDue")}: <strong className={previousDue > 0 ? "is-owing" : ""}>{previousDue.toFixed(2)}</strong>
+            </div>
+            {needsCashSessionWarning ? (
+              <div className="pui-cash-warn" role="alert" data-testid="pos-cash-warning">
+                <span>{t("pos.cashSessionRequired")}</span>
+                <Link to="/cash">{t("nav.funds")}</Link>
+              </div>
+            ) : null}
+          </div>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr",
-          gap: 16,
-        }}
-        className="pos-grid"
-      >
-        <style>{`
-          @media (min-width: 960px) {
-            .pos-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, 400px) !important; align-items: stretch !important; }
-          }
-        `}</style>
-        <div className="pos-products-frame pos-products-frame--cart">
           {hasBelowCostWarning ? (
             <div className="pos-cart-banner" role="status">
               {t("pos.belowCostBanner")}
             </div>
           ) : null}
-          <PosCartPanel
-            lines={items}
-            onChangeQty={(id, v) => setQty(id, Number(v))}
-            onRemove={removeLine}
-            total={cartSubtotal}
-            canGiveFree={canGiveFree}
-            isFree={isFreeLine}
-            onToggleFree={toggleFree}
-          />
-        </div>
-        <div className="pos-checkout-column">
+
+          <div className="pos-products-frame--cart pui-cart-wrap">
+            <PosCartTable
+              lines={items}
+              onChangeQty={(id, v) => setQty(id, Number(v))}
+              onRemove={removeLine}
+              canGiveFree={canGiveFree}
+              isFree={isFreeLine}
+              onToggleFree={toggleFree}
+              currencyLabel={currencyLabel}
+              t={t}
+              locale={locale}
+            />
+          </div>
+
+          {anyFree ? (
+            <label className="pui-free-reason">
+              <span>{t("so.freeReason")} *</span>
+              <input type="text" value={freeReason} onChange={(e) => setFreeReason(e.target.value)} placeholder={t("so.freeReasonPh")} aria-label={t("so.freeReason")} />
+              <span className="pui-muted">{t("so.freeHint", { n: freeTotal.toFixed(2) })}</span>
+            </label>
+          ) : null}
+
+          <div className="pui-bottombar">
+            <button type="button" className={`pui-btn-outline${discountNum > 0 || couponInput.trim() ? " is-on" : ""}`} onClick={() => setDiscountOpen(true)} data-testid="pos-discount-open">
+              <Percent size={18} aria-hidden /> {t("pui.discount.button")}
+            </button>
+            <button type="button" className="pui-btn-outline" onClick={() => setSettingsOpen(true)} data-testid="pos-settings-open">
+              <SettingsIcon size={18} aria-hidden /> {t("pui.settings.button")}
+            </button>
+            <button type="button" className="pui-btn-outline" onClick={() => setTermsOpen(true)} data-testid="pos-terms-open">
+              <FileText size={18} aria-hidden /> {t("pui.terms.button")}
+            </button>
+            <span className="pui-bottombar__gap" />
+            <button type="button" className="pui-btn-outline" onClick={() => setHoldOpen(true)} disabled={!items.length} data-testid="pos-hold-open">
+              {t("pos.holdCart")}
+            </button>
+            <button
+              type="button"
+              className={`pui-btn-outline${heldList.length ? " is-on" : ""}`}
+              onClick={() => {
+                loadHeldCarts();
+                setHeldOpen(true);
+              }}
+              aria-haspopup="dialog"
+              data-testid="held-open-card"
+            >
+              {t("pos.held.open", { n: heldList.length })}
+            </button>
+          </div>
+
+          {lastSale ? (
+            <div className="pos-last-sale-actions pui-lastsale" data-testid="pos-last-sale">
+              <span className="pui-lastsale__text">
+                {t("pui.lastSale", { ref: lastSale.invoiceNumber || lastSale.reference || "", total: Number(lastSale.total || 0).toFixed(2), cur: currencyLabel })}
+              </span>
+              <button type="button" className="pui-tool" onClick={() => { setDrawerSlip(null); printDocument({ delayMs: 50 }); }} data-testid="pos-print-again">
+                {t("pui.printAgain")}
+              </button>
+              <button type="button" className="pui-tool" onClick={copyLastReceipt} title={t("pos.thermalHint")}>
+                {copyDone ? t("pos.receiptCopied") : t("pos.copyReceipt")}
+              </button>
+            </div>
+          ) : null}
+
           <div
-            className="pos-column-scroll"
+            className="pui-pay"
             onFocusCapture={(e) => {
               // fix-hw: the Windows touch keyboard covers the lower half of the screen — keep the
               // field being typed in near the middle.
@@ -1090,518 +1256,282 @@ export default function POS() {
               if (el?.tagName === "INPUT" || el?.tagName === "TEXTAREA") setTimeout(() => el.scrollIntoView?.({ block: "center", behavior: "smooth" }), 250);
             }}
           >
-          <div className="card">
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <div style={{ fontWeight: 800, flex: "1 1 auto" }}>{t("pos.held.holdTitle")}</div>
-              <button
-                type="button"
-                className="btn-touch"
-                style={{ background: "var(--surface2)" }}
-                onClick={() => {
-                  loadHeldCarts();
-                  setHeldOpen(true);
-                }}
-                aria-haspopup="dialog"
-                data-testid="held-open-card"
-              >
-                {t("pos.held.open", { n: heldList.length })}
-              </button>
-            </div>
-            <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-              <input
-                placeholder={t("pos.holdLabel")}
-                value={holdLabel}
-                onChange={(e) => setHoldLabel(e.target.value)}
-                style={{
-                  minHeight: 44,
-                  padding: "0 12px",
-                  borderRadius: 12,
-                  border: "1px solid var(--border)",
-                  background: "var(--bg)",
-                  color: "var(--text)",
-                }}
-              />
-              <button
-                type="button"
-                className="btn-touch"
-                disabled={loading || !items.length}
-                onClick={holdCart}
-                style={{ background: "var(--surface2)", maxWidth: 280 }}
-              >
-                {t("pos.holdCart")} / {t("pos.holdSave")}
-              </button>
-            </div>
-          </div>
-
-          <div className="card">
-            <div style={{ fontWeight: 800, marginBottom: 8 }}>{t("pos.customer")}</div>
-            <select
-              value={customerId}
-              onChange={(e) => {
-                const id = e.target.value;
-                setCustomerId(id);
-                const c = customers.find((x) => x.id === id);
-                if (c?.address && String(c.address).trim()) {
-                  setDeliveryAddress(String(c.address).trim());
-                }
-              }}
-              style={{
-                width: "100%",
-                minHeight: 44,
-                marginBottom: 10,
-                padding: "8px 12px",
-                borderRadius: 12,
-                background: "var(--surface)",
-                color: "var(--text)",
-                border: "1px solid var(--border)",
-              }}
-            >
-              <option value="">{t("pos.walkIn")}</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                  {c.phone ? ` — ${c.phone}` : ""}
-                </option>
-              ))}
-            </select>
-            {activeBranch?.kind !== "VAN" ? <TillDeliveryFields value={tillDelivery} onChange={setTillDelivery} /> : null}
-            {paymentMethod === "ON_DELIVERY" && !splitEnabled && !tillDelivery.on ? (
-              <label style={{ display: "grid", gap: 6, marginBottom: 12 }}>
-                <span style={{ fontSize: 13, color: "var(--muted)" }}>
-                  {t("pos.deliveryAddress")} *
-                </span>
-                <textarea
-                  value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
-                  placeholder={t("pos.deliveryAddressPh")}
-                  rows={2}
-                  required
-                  style={{
-                    padding: 12,
-                    borderRadius: 12,
-                    border: "1px solid var(--border)",
-                    background: "var(--bg)",
-                    color: "var(--text)",
-                    resize: "vertical",
-                    fontSize: 16,
-                  }}
-                />
-              </label>
-            ) : null}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-              <input
-                placeholder={t("pos.quickCustomer")}
-                value={quickCustomerName}
-                onChange={(e) => setQuickCustomerName(e.target.value)}
-                style={{
-                  flex: 1,
-                  minWidth: 140,
-                  minHeight: 44,
-                  padding: "0 12px",
-                  borderRadius: 12,
-                  border: "1px solid var(--border)",
-                  background: "var(--bg)",
-                  color: "var(--text)",
-                }}
-              />
-              <button
-                type="button"
-                className="btn-touch"
-                disabled={!quickCustomerName.trim()}
-                onClick={async () => {
-                  const name = quickCustomerName.trim();
-                  if (!name) return;
-                  setMsg("");
-                  try {
-                    const c = await api("/api/customers", {
-                      method: "POST",
-                      body: {
-                        name,
-                        ...(deliveryAddress.trim() ? { address: deliveryAddress.trim() } : {}),
-                      },
-                    });
-                    setCustomers((prev) => [...prev, c].sort((a, b) => a.name.localeCompare(b.name)));
-                    setCustomerId(c.id);
-                    setQuickCustomerName("");
-                  } catch (e) {
-                    setMsg(e.message || t("pos.saleFailed"));
-                  }
-                }}
-                style={{ background: "var(--surface2)" }}
-              >
-                {t("pos.quickCustomerBtn")}
-              </button>
-            </div>
-            {selectedCustomer && selectedCustomer.accountBalance != null ? (
-              <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 8 }}>
-                {t("receivable.balance")}:{" "}
-                <strong>{Number(selectedCustomer.accountBalance).toFixed(2)}</strong> {currencyLabel}
-              </div>
-            ) : null}
-            <label style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 8 }}>
-              <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("pos.couponCode")}</span>
-              <input
-                value={couponInput}
-                onChange={(e) => setCouponInput(e.target.value)}
-                style={{
-                  minHeight: 44,
-                  padding: "0 12px",
-                  borderRadius: 12,
-                  border: "1px solid var(--border)",
-                  background: "var(--bg)",
-                  color: "var(--text)",
-                }}
-              />
-            </label>
-            <PaymentSectionHeading t={t} />
-            <SplitPaymentToggle
-              enabled={splitEnabled}
-              onChange={(v) => {
-                setSplitEnabled(v);
-                setPayNowInput("");
-                setMsg("");
-              }}
-              t={t}
-            />
-            {!splitEnabled ? (
-              <>
-                <PaymentMethodIconGroup
-                  value={paymentMethod}
-                  onChange={(m) => {
-                    setPaymentMethod(m);
-                    setPayNowInput("");
-                    setMsg("");
-                  }}
-                  t={t}
-                  methodIds={paymentMethodIds}
-                />
-                {customerId && ["CASH", "CARD", "ONLINE"].includes(paymentMethod) ? (
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 10 }}>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("pos.payNowPartial")}</span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={payNowInput}
-                      onChange={(e) => setPayNowInput(e.target.value)}
-                      placeholder={String(amountDue)}
-                      style={{
-                        minHeight: 44,
-                        padding: "0 12px",
-                        borderRadius: 12,
-                        border: "1px solid var(--border)",
-                        background: "var(--bg)",
-                        color: "var(--text)",
-                      }}
-                    />
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                      {t("pos.payNowHint", { total: amountDue.toFixed(2) })}
-                    </span>
-                  </label>
-                ) : null}
-                {paymentMethod === "CASH" ? (
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 10 }}>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("pos.cashReceived")}</span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={cashTendered}
-                      onChange={(e) => setCashTendered(e.target.value)}
-                      placeholder={amountDue.toFixed(2)}
-                      style={{
-                        minHeight: 44,
-                        padding: "0 12px",
-                        borderRadius: 12,
-                        border: "1px solid var(--border)",
-                        background: "var(--bg)",
-                        color: "var(--text)",
-                      }}
-                    />
-                    {cashTendered.trim() !== "" &&
-                    round2(Number.parseFloat(String(cashTendered).replace(",", ".")) || 0) + 0.001 >= amountDue ? (
-                      <span style={{ fontSize: 13, fontWeight: 700 }}>
-                        {t("pos.changeDue")}{" "}
-                        {round2(
-                          round2(Number.parseFloat(String(cashTendered).replace(",", ".")) || 0) - amountDue
-                        ).toFixed(2)}{" "}
-                        {currencyLabel}
-                      </span>
-                    ) : (
-                      <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("pos.cashReceivedHint")}</span>
-                    )}
-                  </label>
-                ) : null}
-                {paymentMethod === "BANK_TRANSFER" ? (
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 10 }}>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("so.transferReference")}</span>
-                    <input
-                      type="text"
-                      value={paymentReference}
-                      onChange={(e) => setPaymentReference(e.target.value)}
-                      placeholder={t("so.transferReferenceHint")}
-                      aria-label={t("so.transferReference")}
-                    />
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("so.transferNotCash")}</span>
-                  </label>
-                ) : null}
-                {paymentMethod === "FAWRAN" || paymentMethod === "PAYMENT_LINK" ? (
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 10 }}>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("pos.paymentReference")}</span>
-                    <input
-                      type="text"
-                      value={paymentReference}
-                      onChange={(e) => setPaymentReference(e.target.value)}
-                      placeholder={t("pos.paymentReferenceHint")}
-                      style={{
-                        minHeight: 44,
-                        padding: "0 12px",
-                        borderRadius: 12,
-                        border: "1px solid var(--border)",
-                        background: "var(--bg)",
-                        color: "var(--text)",
-                      }}
-                    />
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("pos.paymentReferenceNote")}</span>
-                  </label>
-                ) : null}
-                {paymentMethod === "PAYMENT_LINK" ? (
-                  <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
-                    <button
-                      type="button"
-                      className="btn-touch"
-                      onClick={async () => {
-                        try {
-                          const link = await api("/api/sales/payment-link", {
-                            method: "POST",
-                            body: {
-                              amount: amountDue,
-                              branchId,
-                              name: selectedCustomer?.name || "Customer",
-                              phone: selectedCustomer?.phone || "",
-                              email: selectedCustomer?.email || "",
-                            },
-                          });
-                          setPayLink(link);
-                          setPaymentReference(link.id || "");
-                        } catch (err) {
-                          setMsg(err.message);
-                        }
-                      }}
-                    >
-                      {t("shop.payLink")}
-                    </button>
-                    {payLink?.payUrl ? (
-                      <>
-                        <a href={payLink.payUrl} target="_blank" rel="noreferrer">{payLink.payUrl}</a>
-                        {payLink.qr ? <img src={payLink.qr} alt="" width={180} height={180} /> : null}
-                      </>
-                    ) : null}
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 12 }}>
-                {splitRows.map((row, idx) => (
-                  <div key={idx} className="pos-split-row">
-                    <PaymentMethodIconGroup
-                      compact
-                      methodIds={SPLIT_PAYMENT_METHOD_IDS}
-                      value={row.method}
-                      onChange={(m) => {
-                        setSplitRows((rows) => rows.map((r, j) => (j === idx ? { ...r, method: m } : r)));
-                      }}
-                      t={t}
-                    />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder={t("pos.splitAmount")}
-                      value={row.amount}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setSplitRows((rows) => rows.map((r, j) => (j === idx ? { ...r, amount: v } : r)));
-                      }}
-                      style={{
-                        minHeight: 44,
-                        minWidth: 100,
-                        padding: "0 12px",
-                        borderRadius: 12,
-                        border: "1px solid var(--border)",
-                        background: "var(--bg)",
-                        color: "var(--text)",
-                      }}
-                    />
-                    <button type="button" className="btn-touch" style={{ background: "var(--surface2)" }} onClick={() => fillRemainder(idx)}>
-                      {t("pos.splitRemainder")}
-                    </button>
-                    {splitRows.length > 2 ? (
-                      <button
-                        type="button"
-                        className="btn-touch"
-                        style={{ background: "var(--danger)", color: "#fff" }}
-                        onClick={() => setSplitRows((rows) => rows.filter((_, j) => j !== idx))}
-                      >
-                        {t("common.delete")}
-                      </button>
-                    ) : null}
-                  </div>
-                ))}
-                <button type="button" className="btn-touch" style={{ background: "var(--surface2)", maxWidth: 220 }} onClick={addSplitRow}>
-                  {t("pos.splitAdd")}
-                </button>
-                <div style={{ fontSize: 13, color: "var(--muted)" }}>
-                  {t("pos.afterDiscount")}: {amountDue.toFixed(2)} {currencyLabel}
-                  {" · "}
-                  {t("pos.splitSum")}: {splitSum.toFixed(2)}
-                  {Math.abs(splitRemaining) > 0.009 ? (
-                    <span style={{ color: splitRemaining > 0 ? "var(--warn, #b45309)" : "var(--danger)" }}>
-                      {" · "}
-                      {splitRemaining > 0
-                        ? t("pos.splitLeft", { n: splitRemaining.toFixed(2) })
-                        : t("pos.splitOver", { n: Math.abs(splitRemaining).toFixed(2) })}
-                    </span>
-                  ) : (
-                    <span style={{ color: "var(--success, #15803d)" }}>
-                      {" · "}
-                      {t("pos.splitBalanced")}
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-            {canGiveFree && items.length ? (
-              <div className="card" style={{ display: "grid", gap: 6, marginBottom: 10, padding: 10 }}>
-                <label className="pos-free-toggle">
-                  <input type="checkbox" checked={wholeFree} onChange={(e) => setWholeFree(e.target.checked)} />
-                  <span>{t("so.wholeInvoiceFree")}</span>
-                </label>
-                {anyFree ? (
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("so.freeReason")} *</span>
-                    <input type="text" value={freeReason} onChange={(e) => setFreeReason(e.target.value)} placeholder={t("so.freeReasonPh")} aria-label={t("so.freeReason")} />
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("so.freeHint", { n: freeTotal.toFixed(2) })}</span>
-                  </label>
-                ) : null}
-              </div>
-            ) : null}
-            <label style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 10 }}>
-              <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("pos.discountLabel")}</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={discountInput}
-                onChange={(e) => setDiscountInput(e.target.value)}
-                placeholder="0"
-                style={{
-                  minHeight: 44,
-                  padding: "0 12px",
-                  borderRadius: 12,
-                  border: "1px solid var(--border)",
-                  background: "var(--bg)",
-                  color: "var(--text)",
-                }}
-              />
-            </label>
-            {discountNum > 0 ? (
-              <label style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 10 }}>
-                <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                  {t("pos.discountReason")}
-                </span>
-                <input
-                  type="text"
-                  value={discountReason}
-                  onChange={(e) => setDiscountReason(e.target.value)}
-                  placeholder={t("pos.discountReasonPh")}
-                  style={{
-                    minHeight: 44,
-                    padding: "0 12px",
-                    borderRadius: 12,
-                    border: "1px solid var(--border)",
-                    background: "var(--bg)",
-                    color: "var(--text)",
-                  }}
-                />
-              </label>
-            ) : null}
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 14 }}>
-              <span>{t("pos.subtotal")}</span>
-              <span>
-                {cartSubtotal.toFixed(2)} {currencyLabel}
-              </span>
-            </div>
-            {discountNum > 0 ? (
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 14, color: "var(--muted)" }}>
-                <span>{t("invoice.discount")}</span>
-                <span>
-                  −{discountNum.toFixed(2)} {currencyLabel}
-                </span>
-              </div>
-            ) : null}
-            {promoDiscount > 0 ? (
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, fontSize: 14, color: "var(--muted)" }}>
-                <span>{t("pos.offers")}</span>
-                <span>
-                  −{promoDiscount.toFixed(2)} {currencyLabel}
-                </span>
-              </div>
-            ) : null}
-            {promoQuote.key === quoteKey && promoQuote.couponValid === false ? (
-              <div style={{ marginBottom: 6, fontSize: 13, color: "var(--danger)" }}>{t("pos.couponInvalid")}</div>
-            ) : null}
-          </div>
-
-          {lastSale ? (
-            <div className="card pos-last-sale-actions">
-              <div style={{ fontWeight: 800, marginBottom: 8 }}>{t("invoice.copyHint")}</div>
-              <p style={{ margin: "0 0 10px", fontSize: 13, color: "var(--muted)" }}>{t("pos.thermalHint")}</p>
-              <button type="button" className="btn-touch" style={{ background: "var(--surface2)", maxWidth: 320 }} onClick={copyLastReceipt}>
-                {copyDone ? t("pos.receiptCopied") : t("pos.copyReceipt")}
-              </button>
-            </div>
-          ) : null}
+            {!splitEnabled ? <PaymentMethodIconGroup value={paymentMethod} onChange={choosePayment} t={t} methodIds={paymentMethodIds} /> : null}
+            {methodField}
+            <button type="button" className={`pui-btn-outline pui-pay__more${optionsActive ? " is-on" : ""}`} onClick={() => setOptionsOpen(true)} aria-label={t("pui.options.button")} title={t("pui.options.button")} data-testid="pos-options-open">
+              <SlidersHorizontal size={18} aria-hidden /> <span className="pui-pay__more-label">{t("pui.options.button")}</span>
+            </button>
           </div>
 
           <div className="pos-checkout-dock" aria-label={t("pos.checkout")}>
+            <dl className="pui-stats">
+              <div>
+                <dt>{t("pui.stats.items")}</dt>
+                <dd data-testid="pos-stat-items">{items.length}</dd>
+              </div>
+              <div>
+                <dt>{t("pui.stats.qty")}</dt>
+                <dd data-testid="pos-stat-qty">{Number(totalQty.toFixed(3))}</dd>
+              </div>
+              <div>
+                <dt>{t("pui.stats.discount")}</dt>
+                <dd data-testid="pos-stat-discount">{discountShown.toFixed(2)}</dd>
+              </div>
+            </dl>
             <div className="pos-checkout-dock__total">
               <span>{t("pos.afterDiscount")}</span>
               <span>
                 {amountDue.toFixed(2)} {currencyLabel}
               </span>
             </div>
-            {items.length > 0 ? (
-              <div className="pos-checkout-dock__hint">
-                {items.length} {locale === "en" ? "lines" : "سطر"} · {t("pos.subtotal")}{" "}
-                {cartSubtotal.toFixed(2)} {currencyLabel}
-              </div>
-            ) : null}
-            {msg ? <div className="pos-checkout-dock__msg">{msg}</div> : null}
+            {msg ? <div className="pos-checkout-dock__msg" role="alert">{msg}</div> : null}
             <div className="pos-checkout-dock__actions">
               {paymentMethod === "ON_DELIVERY" && !splitEnabled ? (
-                <button
-                  type="button"
-                  className="btn-touch pos-checkout-dock__hold"
-                  disabled={loading || !items.length}
-                  onClick={holdCart}
-                >
+                <button type="button" className="btn-touch pos-checkout-dock__hold" disabled={loading || !items.length} onClick={holdCart}>
                   {loading ? t("pos.processing") : t("pos.holdCart")}
                 </button>
               ) : null}
-              <button
-                type="button"
-                className="btn-touch pos-checkout-dock__btn"
-                disabled={loading || !items.length || !tillOpen}
-                onClick={checkout}
-              >
+              <button type="button" className="btn-touch pos-checkout-dock__btn" disabled={loading || !items.length || !tillOpen} onClick={checkout}>
                 {loading ? t("pos.processing") : t("pos.checkout")}
               </button>
             </div>
           </div>
-        </div>
+        </section>
+
+        <section className="pui-panel pui-panel--browser">
+          <PosProductGrid products={products} categories={categories} onPick={pickCard} currencyLabel={currencyLabel} t={t} locale={locale} />
+        </section>
+        {/* fix-pui: the till chooser covers the two panels only, so the menu and top bar stay usable */}
+        {!tillConfirmed ? (
+          <div className="pui-till-overlay">
+            <div className="card ux-dialog pui-dialog" role="dialog" aria-modal="true" aria-labelledby="pos-till-title" data-testid="pos-till-chooser">
+              <h3 id="pos-till-title" className="ux-dialog__title">{t("pos.chooseTillLocation")}</h3>
+              <p className="ux-note">{t("pos.chooseTillLocationHint")}</p>
+              {tillChoices.length ? (
+                <div className="pui-row-btns">
+                  {tillChoices.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className={`btn-touch ux-btn${b.id === activeBranch?.id ? " ux-btn--primary" : ""}`}
+                      onClick={() => chooseTill(b.id)}
+                    >
+                      {branchLabel(b)}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span role="alert">{t("pos.tillLocationRequired")}</span>
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
 
-      <div
-        className={`print-invoice ${classFor("retail")}`}
-        style={{ position: "fixed", left: -99999, top: 0, width: 400 }}
-      >
+
+      <ItemPromptDialog
+        product={salePrompt}
+        onClose={() => setSalePrompt(null)}
+        onAdd={addPromptItem}
+        t={t}
+        locale={locale}
+        variantId={promptVariantId}
+        setVariantId={setPromptVariantId}
+        kg={promptKg}
+        setKg={setPromptKg}
+      />
+      <DiscountDialog
+        open={discountOpen}
+        onClose={() => setDiscountOpen(false)}
+        t={t}
+        currencyLabel={currencyLabel}
+        discountInput={discountInput}
+        setDiscountInput={setDiscountInput}
+        discountNum={discountNum}
+        discountReason={discountReason}
+        setDiscountReason={setDiscountReason}
+        couponInput={couponInput}
+        setCouponInput={setCouponInput}
+        couponValid={promoQuote.key === quoteKey ? promoQuote.couponValid : null}
+        promoDiscount={promoDiscount}
+        subtotal={cartSubtotal}
+        amountDue={amountDue}
+      />
+      <SettingsDialog
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        t={t}
+        sizes={paperSizes}
+        setSizes={setPaperSizes}
+        terminal={terminal}
+        setTerminal={setTerminal}
+        customers={customers}
+        isManager={isManagerish}
+        canEditSettings={canModule("settings", "edit")}
+      />
+      <TermsDialog open={termsOpen} onClose={() => setTermsOpen(false)} t={t} locale={locale} canEdit={canModule("settings", "edit")} showToast={showToast} />
+      <HoldDialog
+        open={holdOpen}
+        onClose={() => setHoldOpen(false)}
+        t={t}
+        holdLabel={holdLabel}
+        setHoldLabel={setHoldLabel}
+        onHold={holdCart}
+        loading={loading}
+        canHold={items.length > 0}
+        heldCount={heldList.length}
+        onOpenHeld={() => {
+          setHoldOpen(false);
+          loadHeldCarts();
+          setHeldOpen(true);
+        }}
+        msg={holdOpen ? msg : ""}
+      />
+      <AddCustomerDialog
+        open={addCustomerOpen}
+        onClose={() => setAddCustomerOpen(false)}
+        t={t}
+        defaultAddress={deliveryAddress}
+        onCreated={(c) => {
+          setCustomers((prev) => [...prev.filter((x) => x.id !== c.id), c].sort((a, b) => a.name.localeCompare(b.name)));
+          setCustomerId(c.id);
+          showToast(t("pui.customer.added", { name: c.name }), "success");
+        }}
+      />
+      <PosCameraScan
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCode={(code) => {
+          setCameraOpen(false);
+          onScan(code);
+        }}
+        t={t}
+      />
+      <GroomingDialog open={groomingOpen} onClose={() => setGroomingOpen(false)} t={t} locale={locale} rows={todayAppointments} error={groomingError} />
+
+      <UxDialog open={optionsOpen} title={t("pui.options.title")} cancelLabel={t("common.close")} onCancel={() => setOptionsOpen(false)} testId="pos-options" className="pui-dialog pui-dialog--wide">
+        <div className="pui-options" data-testid="pos-options-body">
+          <SplitPaymentToggle
+            enabled={splitEnabled}
+            onChange={(v) => {
+              setSplitEnabled(v);
+              setPayNowInput("");
+              setMsg("");
+            }}
+            t={t}
+          />
+          {splitEnabled ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {splitRows.map((row, idx) => (
+                <div key={idx} className="pos-split-row">
+                  <PaymentMethodIconGroup
+                    compact
+                    methodIds={SPLIT_PAYMENT_METHOD_IDS}
+                    value={row.method}
+                    onChange={(m) => setSplitRows((rows) => rows.map((r, j) => (j === idx ? { ...r, method: m } : r)))}
+                    t={t}
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder={t("pos.splitAmount")}
+                    value={row.amount}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setSplitRows((rows) => rows.map((r, j) => (j === idx ? { ...r, amount: v } : r)));
+                    }}
+                    style={{ ...inputBox, minWidth: 100 }}
+                  />
+                  <button type="button" className="btn-touch" style={{ background: "var(--surface2)" }} onClick={() => fillRemainder(idx)}>
+                    {t("pos.splitRemainder")}
+                  </button>
+                  {splitRows.length > 2 ? (
+                    <button type="button" className="btn-touch" style={{ background: "var(--danger)", color: "#fff" }} onClick={() => setSplitRows((rows) => rows.filter((_, j) => j !== idx))}>
+                      {t("common.delete")}
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+              <button type="button" className="btn-touch" style={{ background: "var(--surface2)", maxWidth: 220 }} onClick={addSplitRow}>
+                {t("pos.splitAdd")}
+              </button>
+              <div style={{ fontSize: 13, color: "var(--muted)" }}>
+                {t("pos.afterDiscount")}: {amountDue.toFixed(2)} {currencyLabel}
+                {" · "}
+                {t("pos.splitSum")}: {splitSum.toFixed(2)}
+                {Math.abs(splitRemaining) > 0.009 ? (
+                  <span style={{ color: splitRemaining > 0 ? "var(--warn, #b45309)" : "var(--danger)" }}>
+                    {" · "}
+                    {splitRemaining > 0 ? t("pos.splitLeft", { n: splitRemaining.toFixed(2) }) : t("pos.splitOver", { n: Math.abs(splitRemaining).toFixed(2) })}
+                  </span>
+                ) : (
+                  <span style={{ color: "var(--success, #15803d)" }}>
+                    {" · "}
+                    {t("pos.splitBalanced")}
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : null}
+          {!splitEnabled && customerId && ["CASH", "CARD", "ONLINE"].includes(paymentMethod) ? (
+            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("pos.payNowPartial")}</span>
+              <input type="text" inputMode="decimal" value={payNowInput} onChange={(e) => setPayNowInput(e.target.value)} placeholder={String(amountDue)} style={inputBox} data-testid="pos-pay-now" />
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("pos.payNowHint", { total: amountDue.toFixed(2) })}</span>
+            </label>
+          ) : null}
+          {!splitEnabled && (paymentMethod === "FAWRAN" || paymentMethod === "PAYMENT_LINK") ? (
+            <p className="ux-note">{t("pos.paymentReferenceNote")}</p>
+          ) : null}
+          {!splitEnabled && paymentMethod === "BANK_TRANSFER" ? <p className="ux-note">{t("so.transferNotCash")}</p> : null}
+          {!splitEnabled && paymentMethod === "PAYMENT_LINK" ? (
+            <div style={{ display: "grid", gap: 8 }}>
+              <button
+                type="button"
+                className="btn-touch"
+                onClick={async () => {
+                  try {
+                    const link = await api("/api/sales/payment-link", {
+                      method: "POST",
+                      body: {
+                        amount: amountDue,
+                        branchId,
+                        name: selectedCustomer?.name || "Customer",
+                        phone: selectedCustomer?.phone || "",
+                        email: selectedCustomer?.email || "",
+                      },
+                    });
+                    setPayLink(link);
+                    setPaymentReference(link.id || "");
+                  } catch (err) {
+                    setMsg(err.message);
+                  }
+                }}
+              >
+                {t("shop.payLink")}
+              </button>
+              {payLink?.payUrl ? (
+                <>
+                  <a href={payLink.payUrl} target="_blank" rel="noreferrer">
+                    {payLink.payUrl}
+                  </a>
+                  {payLink.qr ? <img src={payLink.qr} alt="" width={180} height={180} /> : null}
+                </>
+              ) : null}
+            </div>
+          ) : null}
+          {activeBranch?.kind !== "VAN" ? <TillDeliveryFields value={tillDelivery} onChange={setTillDelivery} /> : null}
+          {canGiveFree && items.length ? (
+            <label className="pos-free-toggle">
+              <input type="checkbox" checked={wholeFree} onChange={(e) => setWholeFree(e.target.checked)} />
+              <span>{t("so.wholeInvoiceFree")}</span>
+            </label>
+          ) : null}
+          {msg ? <p className="ux-warn" role="alert">{msg}</p> : null}
+        </div>
+      </UxDialog>
+
+      <div className={`print-invoice ${classFor("retail")}`} style={{ position: "fixed", left: -99999, top: 0, width: 400 }}>
         {drawerSlip ? <DrawerSlip slip={drawerSlip} /> : <InvoicePrint sale={lastSale} branchName={branchName} />}
       </div>
       {dlg.element}
