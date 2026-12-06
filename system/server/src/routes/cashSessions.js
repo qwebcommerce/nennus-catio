@@ -37,6 +37,8 @@ router.get("/open", async (req, res) => {
     include: {
       openedBy: { select: { id: true, name: true } },
       branch: { select: { name: true } },
+      // fix-pui: the till shows how many sales this session has taken.
+      _count: { select: { sales: true } },
     },
   });
   res.json(toApi("CashSession", session));

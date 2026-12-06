@@ -520,6 +520,8 @@ router.get("/", async (req, res) => {
     brand: { select: { id: true, name: true, nameEn: true } },
     productCategory: { select: { id: true, name: true, nameEn: true } },
     productSubcategory: { select: { id: true, name: true, nameEn: true, categoryId: true } },
+    // fix-pui: the till's cart shows the "Sold by" unit of each line.
+    saleUnit: { select: { id: true, name: true, nameEn: true, kind: true } },
   };
   const orderBy = { createdAt: "desc" };
 
