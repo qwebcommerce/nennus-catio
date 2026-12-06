@@ -203,5 +203,6 @@ Each feature has its own write-up in this folder:
 | Read-only Stock report (replaces stock count & adjustment; manual stock changes removed), toasts on setup / stock screens, Add supplier form | `stock-report-toasts.md` |
 | Stock write-off (damaged, expired, lost, theft, used in-store, other): reduce only, with a reason, from the Stock report; Write-offs list, GL and audit | `stock-write-off.md` |
 | Till two-panel layout like the client's picture: cart table (unit, stock, discount, tax), customer box with previous due, Discount / Settings / T&C dialogs, product grid with category / brand / search filters | `pos-layout.md` |
+| Top-right toasts on every save (EN / AR, above dialogs and the till), "Name (English)" / "Name (Arabic)" labels, till: add-customer hidden once a customer is chosen, one payment box per situation ("Leave QAR X as due") | `toasts-labels-till-payment.md` |
 
 To explain access to the client, open **Setup & admin → Who sees what** in the staff app and print it.
