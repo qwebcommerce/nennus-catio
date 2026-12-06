@@ -48,6 +48,7 @@ import Alerts from "./pages/Alerts.jsx";
 import Settings from "./pages/Settings.jsx";
 import Devices from "./pages/Devices.jsx";
 import SalesHistory from "./pages/SalesHistory.jsx";
+import SaleDetail from "./pages/SaleDetail.jsx"; // fix-sh: one sale on its own page
 import SalesOrders from "./pages/SalesOrders.jsx";
 import B2B from "./pages/B2B.jsx";
 // fix-rb: drivers / dispatch
@@ -204,6 +205,15 @@ export default function App() {
             element={
               <Protected anyPermission={["pos", "reports"]}>
                 <SalesHistory />
+              </Protected>
+            }
+          />
+          {/* fix-sh: sale page (details, edit, delete, due payment) */}
+          <Route
+            path="/sales/:id"
+            element={
+              <Protected anyPermission={["pos", "reports"]}>
+                <SaleDetail />
               </Protected>
             }
           />

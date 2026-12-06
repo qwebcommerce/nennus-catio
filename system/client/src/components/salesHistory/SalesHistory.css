@@ -1,0 +1,407 @@
+/* fix-sh: Sales history list and sale page. Logical properties only (RTL), 44 px touch targets. */
+.sh-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.sh-muted {
+  color: var(--muted);
+}
+.sh-small {
+  font-size: 12px;
+}
+.sh-nowrap {
+  white-space: nowrap;
+}
+.sh-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.sh-filters .page-form-field {
+  min-width: 140px;
+  flex: 1 1 140px;
+}
+.sh-filters__search {
+  flex: 2 1 240px !important;
+}
+.sh-page .sh-filters input,
+.sh-page .sh-filters select {
+  min-height: 44px !important;
+  height: auto;
+  width: 100%;
+  box-sizing: border-box;
+}
+.sh-filters__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sh-btn {
+  min-height: 44px;
+  padding: 0.5rem 0.9rem;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.sh-btn--primary {
+  background: var(--accent) !important;
+  color: #fff !important;
+}
+.sh-btn--danger {
+  background: var(--danger, #b42318) !important;
+  color: #fff !important;
+}
+.sh-btn--warn {
+  background: var(--warning, #f5b301) !important;
+  color: #111 !important;
+}
+.sh-summary {
+  font-size: 13px;
+}
+.sh-table-wrap {
+  overflow-x: auto;
+  padding: 0;
+}
+.sh-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.sh-table th {
+  text-align: start;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.sh-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.sh-num {
+  text-align: end !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sh-due {
+  color: var(--danger, #b42318);
+  font-weight: 700;
+}
+.sh-contact {
+  white-space: nowrap;
+  text-align: start;
+}
+.sh-inv {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--accent);
+  font-weight: 700;
+}
+.sh-row--deleted td,
+.sh-row--deleted.sh-card {
+  opacity: 0.7;
+}
+.sh-row--deleted .sh-inv code {
+  text-decoration: line-through;
+}
+.sh-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.sh-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sh-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--surface2);
+  color: var(--text);
+}
+.sh-badge--paid {
+  background: #d1fadf;
+  color: #05603a;
+}
+.sh-badge--partial {
+  background: #fef0c7;
+  color: #93370d;
+}
+.sh-badge--due {
+  background: #fee4e2;
+  color: #912018;
+}
+.sh-badge--deleted,
+.sh-badge--cancelled {
+  background: #344054;
+  color: #fff;
+}
+.sh-badge--returned {
+  background: #e0eaff;
+  color: #2d31a6;
+}
+.sh-badge--info {
+  background: #f2f4f7;
+  color: #344054;
+  font-weight: 600;
+}
+/* Row menu */
+.sh-menu {
+  position: relative;
+}
+.sh-menu__list {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  min-width: 200px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.sh-menu__item {
+  min-height: 44px;
+  text-align: start;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sh-menu__item:hover,
+.sh-menu__item:focus-visible {
+  background: var(--surface2);
+}
+.sh-menu__item--danger {
+  color: var(--danger, #b42318);
+}
+/* Phone cards */
+.sh-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sh-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.sh-card__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sh-card__grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+.sh-card__grid dt {
+  color: var(--muted);
+}
+.sh-card__grid dd {
+  margin: 0;
+  text-align: end;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sh-card__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sh-pager {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+/* Sale page */
+.sd-head {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 18px;
+}
+.sd-head div > span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.sd-head b {
+  overflow-wrap: anywhere;
+}
+.sd-money {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sd-money > div {
+  flex: 1 1 110px;
+  background: var(--surface2);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.sd-money span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sd-money b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.sd-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sd-banner {
+  background: #344054;
+  color: #fff;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-weight: 600;
+}
+.sd-lines {
+  max-height: 60vh;
+  overflow: auto;
+}
+.sd-lines .sh-table td,
+.sd-lines .sh-table th {
+  padding: 8px 6px;
+}
+.sd-line-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.sd-line-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  padding: 6px 0;
+}
+.sd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sd-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+  font-size: 14px;
+}
+.sd-section h2 {
+  font-size: 17px;
+  margin: 0 0 10px;
+}
+.sd-edit input,
+.sd-edit select,
+.sd-edit textarea {
+  min-height: 44px;
+  box-sizing: border-box;
+  width: 100%;
+}
+.sd-edit .sd-qty {
+  max-width: 110px;
+}
+.sd-edit .sd-price {
+  max-width: 130px;
+}
+.sd-picker {
+  position: relative;
+}
+.sd-picker__list {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: 20;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  max-height: 280px;
+  overflow: auto;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.15);
+}
+.sd-picker__list button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+  border: none;
+  background: transparent;
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+.sd-picker__list button:hover {
+  background: var(--surface2);
+}
+.sd-edit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 130px 110px auto;
+  gap: 8px;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  padding: 6px 0;
+}
+.sd-edit-row__total {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 700px) {
+  .sd-edit-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sd-edit-row__name {
+    grid-column: 1 / -1;
+  }
+  .sd-edit .sd-qty,
+  .sd-edit .sd-price {
+    max-width: none;
+  }
+}
+/* Wide table: Reprint and More stacked so the 12 columns fit at 1280 with the sidebar open. */
+.sh-table .sh-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+.sh-table .sh-actions .sh-btn {
+  width: 100%;
+  padding-inline: 0.6rem;
+}
