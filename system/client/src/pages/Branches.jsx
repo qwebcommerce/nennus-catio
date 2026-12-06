@@ -167,7 +167,7 @@ export default function Branches() {
         <strong className="branches-create__label">{t("branches.new")}</strong>
         <div className="branches-create__grid">
           <label className="branches-field">
-            <span>{t("branches.name")}</span>
+            <span>{t("branches.nameAr")}</span>
             <input
               required
               dir="rtl"
@@ -288,7 +288,7 @@ export default function Branches() {
               </button>
             </div>
             <label className="branches-field">
-              <span>{t("branches.name")}</span>
+              <span>{t("branches.nameAr")}</span>
               <input
                 required
                 dir="rtl"

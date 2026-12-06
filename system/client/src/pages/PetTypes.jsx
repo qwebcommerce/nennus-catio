@@ -249,8 +249,8 @@ export default function PetTypes() {
       <form className="card" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setMsg(""); api("/api/pet-types", { method: "POST", body: form }).then(() => { setForm({ name: "", nameEn: "" }); return done(t("ops.setup.added", { name: locale === "en" ? form.nameEn || form.name : form.name || form.nameEn })); }).catch(fail); }}>
         <strong>{t("products.petTypes")}</strong>
         <div style={grid}>
-          <input style={inp} required aria-label={t("products.nameArField")} placeholder={t("products.nameArField")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <input style={inp} required aria-label={t("products.nameEnField")} placeholder={t("products.nameEnField")} value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />
+          <input style={inp} dir="rtl" required aria-label={t("products.nameArField")} placeholder={t("products.nameArField")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <input style={inp} dir="ltr" required aria-label={t("products.nameEnField")} placeholder={t("products.nameEnField")} value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} />
           <button className="btn-touch" type="submit">{t("common.add")}</button>
         </div>
         {rows.map((row) => rowView("pet", row, `${row.name} · ${row.nameEn || ""}`))}
@@ -258,8 +258,8 @@ export default function PetTypes() {
       <form className="card" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setMsg(""); api("/api/delivery-setup/areas", { method: "POST", body: { ...area, fee: Number(area.fee) } }).then(() => { setArea(emptyArea); return done(t("ops.setup.added", { name: locale === "en" ? area.nameEn || area.name : area.name || area.nameEn })); }).catch(fail); }}>
         <strong>{t("shop.area")}</strong>
         <div style={grid}>
-          <label style={fld}><span>{t("products.nameArField")}</span><input style={inp} required value={area.name} onChange={(e) => setArea({ ...area, name: e.target.value })} /></label>
-          <label style={fld}><span>{t("products.nameEnField")}</span><input style={inp} value={area.nameEn} onChange={(e) => setArea({ ...area, nameEn: e.target.value })} /></label>
+          <label style={fld}><span>{t("products.nameArField")}</span><input style={inp} dir="rtl" required value={area.name} onChange={(e) => setArea({ ...area, name: e.target.value })} /></label>
+          <label style={fld}><span>{t("products.nameEnField")}</span><input style={inp} dir="ltr" value={area.nameEn} onChange={(e) => setArea({ ...area, nameEn: e.target.value })} /></label>
           <label style={fld}><span>{t("shop.city")}</span><input style={inp} value={area.city} onChange={(e) => setArea({ ...area, city: e.target.value })} /></label>
           {/* fix-rb: dispatch zone (groups orders on the assignment screen) */}
           <label style={fld}><span>{t("dsp.zone")}</span><input style={inp} value={area.zone} onChange={(e) => setArea({ ...area, zone: e.target.value })} data-testid="area-zone" /></label>
@@ -271,8 +271,8 @@ export default function PetTypes() {
       <form className="card" style={{ display: "grid", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setMsg(""); api("/api/delivery-setup/windows", { method: "POST", body: { ...windowForm, seats: Number(windowForm.seats), weekday: windowForm.weekday === "" ? null : Number(windowForm.weekday) } }).then(() => { setWindowForm(emptyWindow); return done(t("ops.setup.added", { name: locale === "en" ? windowForm.labelEn || windowForm.label : windowForm.label || windowForm.labelEn })); }).catch(fail); }}>
         <strong>{t("shop.window")}</strong>
         <div style={grid}>
-          <label style={fld}><span>{t("products.nameArField")}</span><input style={inp} required value={windowForm.label} onChange={(e) => setWindowForm({ ...windowForm, label: e.target.value })} /></label>
-          <label style={fld}><span>{t("products.nameEnField")}</span><input style={inp} value={windowForm.labelEn} onChange={(e) => setWindowForm({ ...windowForm, labelEn: e.target.value })} /></label>
+          <label style={fld}><span>{t("products.nameArField")}</span><input style={inp} dir="rtl" required value={windowForm.label} onChange={(e) => setWindowForm({ ...windowForm, label: e.target.value })} /></label>
+          <label style={fld}><span>{t("products.nameEnField")}</span><input style={inp} dir="ltr" value={windowForm.labelEn} onChange={(e) => setWindowForm({ ...windowForm, labelEn: e.target.value })} /></label>
           <label style={fld}><span>{t("setup.startTime")}</span><input style={inp} type="time" required value={windowForm.startTime} onChange={(e) => setWindowForm({ ...windowForm, startTime: e.target.value })} /></label>
           <label style={fld}><span>{t("setup.endTime")}</span><input style={inp} type="time" required value={windowForm.endTime} onChange={(e) => setWindowForm({ ...windowForm, endTime: e.target.value })} /></label>
           <label style={fld}><span>{t("setup.seats")}</span><input style={inp} type="number" min="1" value={windowForm.seats} onChange={(e) => setWindowForm({ ...windowForm, seats: e.target.value })} /></label>

@@ -5,7 +5,8 @@ import { api } from "../../api/client.js";
 /**
  * fix-pui: searchable customer select of the till ("Walk-in" by default, × back to walk-in, ▾ opens
  * the list). Typing filters the loaded customers by name / phone and asks the server too (the loaded
- * list stops at 200). The person icon is decoration; the purple button opens the quick-add dialog.
+ * list stops at 200). The person icon is decoration; the purple button opens the quick-add dialog
+ * and is only there while no customer is chosen (fix-tu).
  */
 export default function PosCustomerPicker({ customers, value, onChange, onFound, onAdd, t }) {
   const [open, setOpen] = useState(false);
@@ -78,7 +79,7 @@ export default function PosCustomerPicker({ customers, value, onChange, onFound,
   const rows = [null, ...options];
 
   return (
-    <div className="pui-group pui-cust" ref={wrapRef} data-testid="pos-customer">
+    <div className={`pui-group pui-cust${value ? " pui-cust--picked" : ""}`} ref={wrapRef} data-testid="pos-customer" data-picked={value ? "1" : "0"}>
       <span className="pui-addon pui-addon--icon" aria-hidden>
         <User size={18} />
       </span>
@@ -162,9 +163,13 @@ export default function PosCustomerPicker({ customers, value, onChange, onFound,
           </ul>
         ) : null}
       </div>
-      <button type="button" className="pui-addon pui-addon--primary pui-addon--end" onClick={onAdd} aria-label={t("pui.addCustomer")} title={t("pui.addCustomer")} data-testid="pos-customer-add">
-        <UserPlus size={20} aria-hidden />
-      </button>
+      {/* fix-tu: "Add customer" only while the sale is for a walk-in; once a customer is chosen the
+          add-new controls are hidden (× back to walk-in brings them back). */}
+      {value ? null : (
+        <button type="button" className="pui-addon pui-addon--primary pui-addon--end" onClick={onAdd} aria-label={t("pui.addCustomer")} title={t("pui.addCustomer")} data-testid="pos-customer-add">
+          <UserPlus size={20} aria-hidden />
+        </button>
+      )}
     </div>
   );
 }

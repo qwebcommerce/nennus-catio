@@ -11,8 +11,8 @@ import useUxDialog from "./useUxDialog.jsx";
  * The company block and logo printed on every receipt and document. Settings → edit only.
  */
 const FIELDS = [
-  ["nameEn", 120, true],
-  ["nameAr", 120],
+  ["nameEn", 120, true, "ltr"],
+  ["nameAr", 120, false, "rtl"],
   ["country", 80],
   ["poBox", 40, false, "ltr"],
   ["address", 160],
