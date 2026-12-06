@@ -35,6 +35,8 @@ import { rcpEntries } from "./translationsRcp.js";
 import { woEntries } from "./translationsWo.js";
 // fix-pui: the till's two-panel layout (merged last: renames win)
 import { puiEntries } from "./translationsPui.js";
+// fix-ph: purchase history, detail and actions
+import { phEntries } from "./translationsPh.js";
 
 const entries = [
   ["common.loading", "جاري التحميل...", "Loading..."],
@@ -1202,7 +1204,7 @@ const entries = [
 ];
 
 const ROOT = {};
-for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries, ...opsEntries, ...rcpEntries, ...woEntries, ...puiEntries]) {
+for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries, ...opsEntries, ...rcpEntries, ...woEntries, ...puiEntries, ...phEntries]) {
   const parts = path.split(".");
   let cur = ROOT;
   for (let i = 0; i < parts.length - 1; i++) {

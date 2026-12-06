@@ -203,5 +203,6 @@ Each feature has its own write-up in this folder:
 | Read-only Stock report (replaces stock count & adjustment; manual stock changes removed), toasts on setup / stock screens, Add supplier form | `stock-report-toasts.md` |
 | Stock write-off (damaged, expired, lost, theft, used in-store, other): reduce only, with a reason, from the Stock report; Write-offs list, GL and audit | `stock-write-off.md` |
 | Till two-panel layout like the client's picture: cart table (unit, stock, discount, tax), customer box with previous due, Discount / Settings / T&C dialogs, product grid with category / brand / search filters | `pos-layout.md` |
+| Purchase history (search, filters, CSV), purchase page with all lines / bills / changes / audit, edit, delete (void with reason) and return to supplier with credit or refund | `purchase-history.md` |
 
 To explain access to the client, open **Setup & admin → Who sees what** in the staff app and print it.
