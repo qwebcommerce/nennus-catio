@@ -17,6 +17,8 @@ import transferRoutes from "./routes/transfers.js";
 import vanReturnRoutes from "./routes/vanReturns.js";
 import catalogRoutes from "./routes/catalog.js";
 import saleRoutes from "./routes/sales.js";
+// fix-sh: sales history (list, detail, edit, delete, due payments)
+import salesHistoryRoutes from "./routes/salesHistory.js";
 import dashboardRoutes from "./routes/dashboard.js";
 import userRoutes from "./routes/users.js";
 import permissionsRoutes from "./routes/permissions.js";
@@ -180,6 +182,7 @@ app.use("/api/inventory", inventoryRoutes);
 app.use("/api/transfers", transferRoutes);
 app.use("/api/van-returns", vanReturnRoutes);
 app.use("/api/sales", saleRoutes);
+app.use("/api/sales-history", salesHistoryRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/permissions", permissionsRoutes);

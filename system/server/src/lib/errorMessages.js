@@ -882,6 +882,35 @@ const EXACT = [
   ["الصورة يجب أن تكون JPEG أو PNG أو WebP", "The photo must be a JPEG, PNG or WebP image"],
   ["معرّف الطلب مطلوب", "The request id is missing"],
   ["معرّف الطلب مستخدم من قبل", "This request id was already used"],
+  // ── fix-sh: sales history — edit, delete, due payments (lib/saleChange.js, routes/salesHistory.js) ──
+  ["اكتب سبب التغيير (3 أحرف على الأقل)", "Enter the reason for the change (at least 3 characters)"],
+  ["هذه الفاتورة من موقع آخر", "This sale belongs to another location"],
+  ["هذه الفاتورة محذوفة", "This sale was already deleted"],
+  ["هذه الفاتورة ملغاة", "This sale is cancelled"],
+  ["طلبات الموقع تُدار من صفحة الطلبات الإلكترونية", "Website orders are changed from Online orders"],
+  ["لا يمكن تعديل فاتورة عليها مرتجعات — المرتجعات حُسبت على الأسطر الحالية", "This sale has returns, so it can't be edited: the returns were worked out from its current lines"],
+  ["لا يمكن حذف فاتورة عليها مرتجعات — المرتجعات أعادت جزءاً من المال والبضاعة", "This sale has returns, so it can't be deleted: part of its money and goods already went back"],
+  ["هذه الفاتورة مرسلة للتوصيل — غيّرها من شاشة التوصيل", "This sale is out for delivery. Change it from the delivery screens"],
+  ["يجب أن تبقى في الفاتورة سطر واحد على الأقل — لحذفها استخدم «حذف»", "A sale needs at least one line. To remove the whole sale, use Delete"],
+  ["سطر غير موجود في هذه الفاتورة", "A line is not on this sale"],
+  ["السطر مكرر في التعديل", "A line is listed twice"],
+  ["المنتج غير منشور", "This product is not active"],
+  ["الصنف غير متاح", "This variant can't be sold"],
+  ["اختر صنفاً لهذا المنتج", "Choose a variant for this product"],
+  ["أدخل كمية صحيحة أكبر من صفر (أو وزناً بالغرام)", "Enter a whole quantity above zero (or a weight in grams)"],
+  ["سعر غير صالح (رقمان عشريان على الأكثر)", "Enter a valid price (at most 2 decimals)"],
+  ["استُلمت دفعات على المتبقي من هذه الفاتورة، والإجمالي الجديد أقل من المدفوع — استخدم «إرجاع» بدلاً من ذلك", "Due payments were already received on this sale and the new total is below what was paid. Use Sale return instead"],
+  ["صندوق هذه الفاتورة مُقفل — أرجع المال للعميل من «إرجاع» بدلاً من التعديل", "The till session of this sale is closed. Give the money back with a Sale return instead"],
+  ["اختر طريقة دفع تغطي المبلغ المُعاد", "Choose a payment method that covers the amount given back"],
+  ["استُلمت دفعات من العميل على هذه الفاتورة — لا يمكن تغيير العميل", "Due payments were already received from this customer on this sale, so the customer can't be changed"],
+  ["على الفاتورة مبلغ متبقٍ — اختر العميل الذي سيدفعه", "There is money still due on this sale. Choose the customer who owes it"],
+  ["هذا العميل غير مسموح له بالشراء بالآجل", "This customer is not approved to buy on credit"],
+  ["هذا التعديل يتجاوز حد ائتمان العميل", "This edit would pass the customer's credit limit"],
+  ["لا يوجد عميل على هذه الفاتورة", "This sale has no customer"],
+  ["لا يوجد مبلغ متبقٍ على هذه الفاتورة", "Nothing is due on this sale"],
+  ["افتح الصندوق قبل استلام نقد", "Open the till before taking cash"],
+  ["هذه الفاتورة محذوفة — لا يمكن الإرجاع منها", "This sale was deleted. Nothing can be returned from it."],
+  ["تعذر حفظ التغيير", "The change could not be saved"],
 ];
 
 const PATTERNS = [
@@ -984,6 +1013,10 @@ const PATTERNS = [
   { ar: "عدد الأسطر كبير جداً (الحد {n} أسطر)", en: "Too many lines (at most {n} lines)" },
   // ── fix-wo: stock write-off over the quantity on hand ──
   { ar: "لا يمكن شطب أكثر من الموجود ({n})", en: "You can't write off more than is on hand ({n})" },
+  // ── fix-sh: sales history — edit and due payments (lib/saleChange.js) ──
+  { ar: "الإجمالي الجديد أقل من المدفوع بمقدار {amount} — أكّد إرجاع الفرق للعميل", en: "The new total is {amount} below what the customer paid. Confirm that the difference is given back" },
+  { ar: "المبلغ أكبر من المتبقي ({amount})", en: "The amount is more than is due ({amount})" },
+  { ar: "لا يوجد مخزون كافٍ: {name}", en: "Not enough stock: {name}" },
 ];
 
 /** Internal or mixed-language texts that stand for one of the messages above. */

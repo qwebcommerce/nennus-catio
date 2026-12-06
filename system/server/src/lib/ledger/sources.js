@@ -115,6 +115,9 @@ SOURCES.TILL_SALE = {
       WHERE b."organizationId" = $1 AND ${COUNTED_SALE_SQL} AND ${np("TILL_SALE", "s.id", "'SALE'")}`,
     `SELECT 'TILL_SALE'::text, s.id, 'CANCEL'::text, s."createdAt" FROM "Sale" s JOIN "Branch" b ON b.id = s."branchId"
       WHERE b."organizationId" = $1 AND NOT (${COUNTED_SALE_SQL}) AND ${posted("TILL_SALE", "s.id", "'SALE'")} AND ${np("TILL_SALE", "s.id", "'CANCEL'")}`,
+    // fix-sh: an edited sale (revision n) reverses its active journals and posts the new figures (EDIT:n).
+    `SELECT 'TILL_SALE'::text, s.id, 'EDIT:' || s.revision::text, s."createdAt" FROM "Sale" s JOIN "Branch" b ON b.id = s."branchId"
+      WHERE b."organizationId" = $1 AND s.revision > 0 AND ${COUNTED_SALE_SQL} AND ${posted("TILL_SALE", "s.id", "'SALE'")} AND ${np("TILL_SALE", "s.id", "'EDIT:' || s.revision::text")}`,
   ],
   load: (tx, ids) =>
     tx.sale.findMany({
@@ -122,11 +125,19 @@ SOURCES.TILL_SALE = {
       select: {
         id: true, reference: true, invoiceNumber: true, createdAt: true, branchId: true, customerId: true, orderChannel: true,
         total: true, amountPaid: true, paymentMethod: true, paymentSplits: true, couponDiscountAmount: true,
-        invoiceStatus: true, webStatus: true,
+        invoiceStatus: true, webStatus: true, revision: true,
         items: { select: { costAmount: true, isFree: true } },
       },
     }),
   async build(item, sale, ctx) {
+    // fix-sh: edit of a posted sale — reverse what is active, then post the sale as it is now.
+    let edit = null;
+    if (String(item.ev).startsWith("EDIT:")) {
+      const active = await activeJournals(ctx, "TILL_SALE", sale.id);
+      edit = active.map((j) =>
+        reversalSpec(j, { sourceType: "TILL_SALE", sourceId: sale.id, event: `${item.ev}:REV:${j.id}`, ar: `تعديل بيع ${ref(sale)}`, en: `Sale ${ref(sale)} edited` }),
+      );
+    }
     if (item.ev === "CANCEL") {
       const active = await activeJournals(ctx, "TILL_SALE", sale.id);
       const specs = active.map((j, i) =>
@@ -169,16 +180,17 @@ SOURCES.TILL_SALE = {
     if (free) lines.push({ key: "COMPLIMENTARY", debit: free, branchId, channel });
     if (cogs + free) lines.push({ key: "INVENTORY", credit: cogs + free, branchId });
     const site = channel === "WEBSITE";
-    return [{
+    const spec = {
       sourceType: "TILL_SALE",
       sourceId: sale.id,
-      event: "SALE",
+      event: edit ? item.ev : "SALE",
       eventDate: sale.createdAt,
       branchId,
-      description: `${site ? "طلب موقع" : "بيع"} ${ref(sale)}`,
-      descriptionEn: `${site ? "Website order" : "Sale"} ${ref(sale)}`,
+      description: `${site ? "طلب موقع" : "بيع"} ${ref(sale)}${edit ? " (معدّل)" : ""}`,
+      descriptionEn: `${site ? "Website order" : "Sale"} ${ref(sale)}${edit ? " (edited)" : ""}`,
       lines,
-    }];
+    };
+    return edit ? [...edit, spec] : [spec];
   },
 };
 

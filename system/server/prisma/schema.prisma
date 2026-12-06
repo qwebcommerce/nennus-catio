@@ -1886,6 +1886,18 @@ model Sale {
   freeReason       String?
   /// fix-rb: delivery job (website delivery or a till sale "for delivery").
   dispatchJob      DispatchJob?
+  // fix-sh: sales history edit / delete (migration 20261223100000_sales_history)
+  /// NFR-13: optimistic-lock version, bumped on every write
+  version          Int             @default(1)
+  /// Number of edits; each edit reverses and re-posts the sale journal (event EDIT:<n>).
+  revision         Int             @default(0)
+  editedAt         DateTime?
+  /// Deleted (voided) sale: kept, shown as Deleted, left out of reports and finance.
+  voidedAt         DateTime?
+  voidReason       String?
+  voidedByUserId   String?
+
+  @@index([voidedAt])
 }
 
 model HeldCart {
@@ -1967,9 +1979,12 @@ model Refund {
   cashSession      CashSession? @relation(fields: [cashSessionId], references: [id], onDelete: SetNull)
   createdAt        DateTime     @default(now())
   items            RefundItem[]
+  /// fix-sh: RETURN (customer return) or SALE_VOID (money given back when a sale is deleted).
+  kind             String       @default("RETURN")
 
   @@index([cashSessionId])
   @@index([branchId, createdAt])
+  @@index([saleId])
 }
 
 model OfflineInventoryReceipt {
@@ -1996,6 +2011,7 @@ model RefundItem {
   variantId  String?
 
   @@index([saleItemId])
+  @@index([refundId])
 }
 
 model Purchase {
