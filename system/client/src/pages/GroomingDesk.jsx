@@ -228,13 +228,13 @@ export default function GroomingDesk() {
       }}>
         <strong>{t("shop.package")}</strong>
         <div style={grid}>
-          <label style={fld}><span>{t("products.nameArField")}</span><input style={inp} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-          <label style={fld}><span>{t("products.nameEnField")}</span><input style={inp} required value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} /></label>
+          <label style={fld}><span>{t("products.nameArField")}</span><input style={inp} dir="rtl" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <label style={fld}><span>{t("products.nameEnField")}</span><input style={inp} dir="ltr" required value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} /></label>
           <label style={fld}><span>{t("products.price")}</span><input style={inp} required type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></label>
           <label style={fld}><span>{t("groom.duration")}</span><input style={inp} required type="number" min="10" value={form.durationMin} onChange={(e) => setForm({ ...form, durationMin: e.target.value })} /></label>
         </div>
-        <label style={fld}><span>{t("shop.included")}</span><textarea style={inp} value={form.included} onChange={(e) => setForm({ ...form, included: e.target.value })} /></label>
-        <label style={fld}><span>{t("shop.includedEn")}</span><textarea style={inp} value={form.includedEn} onChange={(e) => setForm({ ...form, includedEn: e.target.value })} /></label>
+        <label style={fld}><span>{t("shop.included")}</span><textarea style={inp} dir="rtl" value={form.included} onChange={(e) => setForm({ ...form, included: e.target.value })} /></label>
+        <label style={fld}><span>{t("shop.includedEn")}</span><textarea style={inp} dir="ltr" value={form.includedEn} onChange={(e) => setForm({ ...form, includedEn: e.target.value })} /></label>
         <button className="btn-touch" type="submit">{t("common.add")}</button>
         {packages.map((row) => (
           <div key={row.id} style={{ ...rowStyle, opacity: row.active === false ? 0.55 : 1 }}>

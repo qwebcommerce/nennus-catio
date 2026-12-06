@@ -238,7 +238,7 @@ export default function Settings() {
           {["phone", "publicEmail", "publicAddress", "hoursText", "hoursTextEn", "notifyEmail"].map((key) => (
             <label key={key}>
               <span>{t(`shop.${key}`)}</span>
-              <input value={profile[key]} onChange={(e) => setProfile({ ...profile, [key]: e.target.value })} />
+              <input dir={key === "hoursText" ? "rtl" : key === "hoursTextEn" ? "ltr" : undefined} value={profile[key]} onChange={(e) => setProfile({ ...profile, [key]: e.target.value })} />
             </label>
           ))}
           {["alertOrder", "alertBooking", "alertRelocation", "alertLowStock"].map((key) => (

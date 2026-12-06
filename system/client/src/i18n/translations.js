@@ -41,6 +41,8 @@ import { puiEntries } from "./translationsPui.js";
 import { shEntries } from "./translationsSh.js";
 // fix-ph: purchase history, detail and actions
 import { phEntries } from "./translationsPh.js";
+// fix-tu: toasts, English / Arabic field labels, till payment fields (merged last: renames win)
+import { tuEntries } from "./translationsTu.js";
 
 const entries = [
   ["common.loading", "جاري التحميل...", "Loading..."],
@@ -1208,7 +1210,7 @@ const entries = [
 ];
 
 const ROOT = {};
-for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries, ...opsEntries, ...rcpEntries, ...woEntries, ...puiEntries, ...shEntries, ...phEntries, ...rxEntries]) {
+for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries, ...opsEntries, ...rcpEntries, ...woEntries, ...puiEntries, ...shEntries, ...phEntries, ...rxEntries, ...tuEntries]) {
   const parts = path.split(".");
   let cur = ROOT;
   for (let i = 0; i < parts.length - 1; i++) {

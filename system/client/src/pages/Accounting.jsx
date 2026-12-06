@@ -449,8 +449,8 @@ function JournalEditor() {
       {error ? <div role="alert" className="vr-alert" data-testid="gl-error">{error}</div> : null}
       <div className="card vr-grid">
         <label className="vr-field"><span>{t("gl.date")}</span><input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} data-testid="gl-date" /></label>
-        <label className="vr-field"><span>{t("gl.descriptionAr")}</span><input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} data-testid="gl-desc" /></label>
-        <label className="vr-field"><span>{t("gl.descriptionEn")}</span><input value={form.descriptionEn} onChange={(e) => setForm({ ...form, descriptionEn: e.target.value })} data-testid="gl-desc-en" /></label>
+        <label className="vr-field"><span>{t("gl.descriptionAr")}</span><input dir="rtl" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} data-testid="gl-desc" /></label>
+        <label className="vr-field"><span>{t("gl.descriptionEn")}</span><input dir="ltr" value={form.descriptionEn} onChange={(e) => setForm({ ...form, descriptionEn: e.target.value })} data-testid="gl-desc-en" /></label>
       </div>
       <ol className="gl-lines">
         {form.lines.map((l, i) => {
@@ -545,8 +545,8 @@ function AccountForm({ initial, accounts, data, onDone, onCancel }) {
       {error ? <div role="alert" className="vr-alert" data-testid="gl-error">{error}</div> : null}
       <div className="vr-grid">
         <label className="vr-field"><span>{t("gl.chart.code")}</span><input value={f.code} onChange={set("code")} data-testid="gl-acc-code" /></label>
-        <label className="vr-field"><span>{t("gl.chart.nameAr")}</span><input value={f.name} onChange={set("name")} data-testid="gl-acc-name" /></label>
-        <label className="vr-field"><span>{t("gl.chart.nameEn")}</span><input value={f.nameEn} onChange={set("nameEn")} data-testid="gl-acc-name-en" /></label>
+        <label className="vr-field"><span>{t("gl.chart.nameAr")}</span><input dir="rtl" value={f.name} onChange={set("name")} data-testid="gl-acc-name" /></label>
+        <label className="vr-field"><span>{t("gl.chart.nameEn")}</span><input dir="ltr" value={f.nameEn} onChange={set("nameEn")} data-testid="gl-acc-name-en" /></label>
         <label className="vr-field"><span>{t("gl.chart.type")}</span>
           <select value={f.type} onChange={set("type")} disabled={locked} data-testid="gl-acc-type">
             {(data?.types || []).map((x) => <option key={x} value={x}>{lab("gl.type", x)}</option>)}

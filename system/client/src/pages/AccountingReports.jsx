@@ -1011,8 +1011,8 @@ function AssetForm({ onDone, onCancel }) {
       <h3>{t("gl2.assets.new")}</h3>
       <Alert error={error} />
       <div className="vr-grid">
-        <label className="vr-field"><span>{t("gl2.assets.nameAr")}</span><input value={f.name} onChange={set("name")} data-testid="gl2-asset-name" /></label>
-        <label className="vr-field"><span>{t("gl2.assets.nameEn")}</span><input value={f.nameEn} onChange={set("nameEn")} data-testid="gl2-asset-nameEn" /></label>
+        <label className="vr-field"><span>{t("gl2.assets.nameAr")}</span><input dir="rtl" value={f.name} onChange={set("name")} data-testid="gl2-asset-name" /></label>
+        <label className="vr-field"><span>{t("gl2.assets.nameEn")}</span><input dir="ltr" value={f.nameEn} onChange={set("nameEn")} data-testid="gl2-asset-nameEn" /></label>
         <label className="vr-field"><span>{t("gl2.assets.category")}</span>
           <select value={f.category} onChange={set("category")} data-testid="gl2-asset-category">
             {["FURNITURE", "EQUIPMENT", "VEHICLE", "IT", "FITOUT", "OTHER"].map((c) => <option key={c} value={c}>{t(`gl2.cat.${c}`)}</option>)}

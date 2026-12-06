@@ -1,3 +1,5 @@
+import { notify } from "../lib/notify.js";
+
 const BASE = import.meta.env.VITE_API_URL || "";
 
 /**
@@ -74,6 +76,46 @@ export function editErrorMessage(err, t) {
   return isStaleEdit(err) ? t("common.staleEdit") : err?.message || String(err);
 }
 
+/**
+ * fix-tu: every save in the staff app tells the user how it went in the top-right toast, even on
+ * screens that only show an inline message at the top of the page. These are "fallback" toasts:
+ * when the screen shows its own toast for the action, this one is dropped (see ToastContext).
+ * Pass `toast: false` to api() for calls that are not a user's save (background checks), or
+ * `toast: "errors"` to keep only the error toast.
+ */
+const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+/** Calls that are never a user's save: no toast at all. */
+const NO_TOAST = [/^\/api\/auth\/(login|logout|me)\b/, /^\/api\/shop\//, /^\/api\/sales\/quote\b/, /\/coupon-quote\b/, /^\/api\/driver\/seen\b/];
+/** Steps or checks whose result the screen shows itself: errors only. */
+const ERRORS_ONLY = [/^\/api\/files\b/, /\/photo\b/, /\/check-payment\b/, /^\/api\/till\/drawer-open\b/, /\/delete-check\b/];
+/** The public website (customer pages) has its own messages. */
+const SITE_PATHS = /^\/(about|contact|shop|grooming|pet-houses|relocation|pricing|privacy)?(\/|$)/;
+
+function toastMode(path, options) {
+  const method = String(options.method || "GET").toUpperCase();
+  if (!MUTATING.has(method) || options.toast === false) return null;
+  try {
+    if (typeof window !== "undefined" && SITE_PATHS.test(window.location.pathname)) return null;
+  } catch {
+    /* ignore */
+  }
+  const p = String(path).split("?")[0];
+  if (NO_TOAST.some((re) => re.test(p))) return null;
+  if (options.toast === "errors" || ERRORS_ONLY.some((re) => re.test(p))) return { method, errorsOnly: true };
+  return { method, errorsOnly: false };
+}
+
+function toastResult(mode, err) {
+  if (!mode) return;
+  if (err) {
+    notify.error(err.message, { fallback: true });
+    return;
+  }
+  if (mode.errorsOnly) return;
+  const key = mode.method === "DELETE" ? "tu.toast.deleted" : mode.method === "POST" ? "tu.toast.saved" : "tu.toast.updated";
+  notify.success(key, { fallback: true, key });
+}
+
 export async function api(path, options = {}) {
   const headers = baseHeaders(options.headers);
   let body = options.body;
@@ -81,12 +123,20 @@ export async function api(path, options = {}) {
     if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
     body = JSON.stringify(body);
   }
-  const res = await fetch(`${BASE}${path}`, {
-    ...options,
-    headers,
-    body,
-    credentials: "include",
-  });
+  const { toast: _toast, ...fetchOptions } = options;
+  const mode = toastMode(path, options);
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...fetchOptions,
+      headers,
+      body,
+      credentials: "include",
+    });
+  } catch (e) {
+    toastResult(mode, { message: resolveApiErrorMessage(null, "") });
+    throw e;
+  }
   const text = await res.text();
   let data = null;
   try {
@@ -99,8 +149,10 @@ export async function api(path, options = {}) {
     err.status = res.status;
     err.data = data;
     err.code = data?.code;
+    toastResult(mode, err);
     throw err;
   }
+  toastResult(mode, null);
   return data;
 }
 
@@ -149,6 +201,7 @@ export async function apiUploadImage(path, file, extraFields = {}) {
     err.status = res.status;
     err.data = data;
     err.code = data?.code;
+    toastResult(toastMode(path, { method: "POST", toast: "errors" }), err);
     throw err;
   }
   return data;
@@ -177,6 +230,7 @@ export async function apiUploadExcel(path, file, branchId) {
     err.status = res.status;
     err.data = data;
     err.code = data?.code;
+    toastResult(toastMode(path, { method: "POST", toast: "errors" }), err);
     throw err;
   }
   return data;
