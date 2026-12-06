@@ -42,6 +42,8 @@ function mapCartLine(i) {
     nameEn: i.nameEn ?? null,
     imageUrl: i.imageUrl,
     petType: i.petType,
+    unitName: i.unitName || null,
+    unitNameEn: i.unitNameEn || null,
     unitPrice: Number(i.unitPrice),
     cost: i.cost != null ? Number(i.cost) : null,
     quantity: Math.max(1, Math.floor(Number(i.quantity) || 1)),
@@ -126,6 +128,9 @@ export const useCartStore = create((set, get) => ({
               : product.nameEn || null,
             imageUrl: product.imageUrl,
             petType: product.petType,
+            // fix-pui: the "Sold by" unit shown in the till's cart table.
+            unitName: product.saleUnit?.name || null,
+            unitNameEn: product.saleUnit?.nameEn || null,
             unitPrice,
             cost,
             quantity: qty,

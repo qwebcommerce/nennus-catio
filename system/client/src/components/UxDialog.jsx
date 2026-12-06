@@ -26,6 +26,7 @@ export default function UxDialog({
   testId = "ux-dialog",
   variant = "",
   focusConfirm = false,
+  className = "",
 }) {
   const ref = useRef(null);
   const busyRef = useRef(busy);
@@ -81,7 +82,7 @@ export default function UxDialog({
         aria-modal="true"
         aria-labelledby={`${testId}-title`}
         aria-describedby={`${testId}-body`}
-        className={shop ? "ux-dialog ux-dialog--shop" : "card ux-dialog"}
+        className={`${shop ? "ux-dialog ux-dialog--shop" : "card ux-dialog"}${className ? ` ${className}` : ""}`}
         data-testid={testId}
         noValidate
         onSubmit={(e) => {

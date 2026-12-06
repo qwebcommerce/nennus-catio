@@ -32,6 +32,8 @@ list with a finger → nothing is added; tap a result → added once; tap the pa
 
 - The held carts list moved from the checkout column into a modal. The card in the column keeps the
   label field and **Hold cart / Save hold**; the checkout dock keeps its Hold cart button.
+  (Since the two-panel layout, `pos-layout.md`, the label and **Hold cart / Save hold** are in the
+  **Hold cart** dialog opened from the cart's bottom bar.)
 - Each held cart shows its label (or "Cart #…"), customer (or Walk-in), item count, total, the time
   it was held (Qatar time; date when not today) and who held it, with **Resume** and **Delete**.
 - **Delete** asks inside the modal (Keep / Yes, delete). **Resume** over a cart that already has

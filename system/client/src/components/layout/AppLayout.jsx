@@ -144,6 +144,12 @@ export function AppLayout() {
   useEffect(() => {
     setMenuOpen(false);
   }, [location.pathname]);
+  // fix-pui: the till opens the menu from its own toolbar (the sidebar folds away on the till).
+  useEffect(() => {
+    const onToggle = () => setMenuOpen((v) => !v);
+    window.addEventListener("app:menu-toggle", onToggle);
+    return () => window.removeEventListener("app:menu-toggle", onToggle);
+  }, []);
   useEffect(() => {
     if (!menuOpen) return undefined;
     const onKey = (e) => {
@@ -154,7 +160,7 @@ export function AppLayout() {
   }, [menuOpen]);
 
   return (
-    <div className={`app-layout-shell${menuOpen ? " is-menu-open" : ""}`}>
+    <div className={`app-layout-shell${menuOpen ? " is-menu-open" : ""}${isPosRoute ? " app-layout-shell--pos" : ""}`}>
       <div className="app-mobile-bar">
         <button
           type="button"
