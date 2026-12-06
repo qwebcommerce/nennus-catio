@@ -754,7 +754,7 @@ function OrderDetail({ id, onBack, onEdit }) {
                 style={{ width: 110 }}
                 aria-label={`${t("so.deliverNow")} ${lineName(l)}`}
                 value={deliver[l.id] ?? (l.product?.sellBy === "WEIGHT" ? l.quantityPending / 1000 : l.quantityPending)}
-                onChange={(e) => setDeliver((prev) => ({ ...prev, [l.id]: e.target.value }))}
+                onChange={(v) => setDeliver((prev) => ({ ...prev, [l.id]: v }))}
               />
             </label>
           ))}
