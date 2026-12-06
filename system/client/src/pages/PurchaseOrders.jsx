@@ -7,7 +7,8 @@ import { useActiveBranchId } from "../context/BranchContext.jsx";
 import { SupplierBills } from "./SupplierBills.jsx";
 import { statusLabel } from "../utils/statusLabels.js";
 import { branchDisplayName } from "../utils/displayLabels.js";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import PurchaseHistory from "../components/PurchaseHistory.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { PageTabs } from "../components/BizShared.jsx";
 import { PendingPayments, PendingStock, SupplierBalances } from "../components/PendingPanels.jsx";
@@ -151,11 +152,13 @@ export default function PurchaseOrders() {
         onChange={(id) => setParams(id === "orders" ? {} : { tab: id })}
         tabs={[
           { id: "orders", label: t("po.title") },
+          { id: "history", label: t("ph.historyTab") },
           { id: "stock", label: t("so.pendingStock") },
           ...(canModule("finance", "view") ? [{ id: "pending", label: t("so.pendingPayments") }] : []),
           { id: "balances", label: t("so.supplierBalances") },
         ]}
       />
+      {tab === "history" ? <PurchaseHistory branchId={branchId || ""} /> : null}
       {tab === "stock" ? <PendingStock /> : null}
       {tab === "pending" ? <PendingPayments side="byus" /> : null}
       {tab === "balances" ? <SupplierBalances /> : null}
@@ -264,6 +267,8 @@ export default function PurchaseOrders() {
                 <button type="button" disabled={busy} onClick={() => run(() => api(`/api/purchase-orders/${order.id}/send`, { method: "POST", body: { version: order.version } }), t("po.sent"))}>{t("po.send")}</button>
               ) : null}
               {open ? <button type="button" disabled={busy} onClick={() => receiveOrder(order)}>{t("po.receiveSelected")}</button> : null}
+              {/* fix-ph: the purchase's own page (all details, edit, delete, return) */}
+              <Link to={`/purchases/${order.id}`} className="btn-touch ph-card-link" data-testid="po-details">{t("ph.view")}</Link>
               <button type="button" onClick={() => openDoc({ type: "po", id: order.id })}>{t("doc.po.print")}</button>
               {order.status !== "DRAFT" ? <button type="button" onClick={() => openDoc({ type: "status", id: order.id })}>{t("doc.po.statusPrint")}</button> : null}
               {["DRAFT", "SENT"].includes(order.status) ? (

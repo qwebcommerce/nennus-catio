@@ -174,8 +174,16 @@ export function freightAllocation(order, sellBy, amount) {
 
 /** Money summary of one purchase order (dirhams): value, received, billed, paid, prepaid, freight. */
 export function poMoney(order, sellBy) {
-  const value = orderValue(order, sellBy);
-  const received = (order.lines || []).reduce((s, l) => s + lineAmount(l.unitCost, l.quantityReceived, sellBy.get(l.productId)), 0);
+  // fix-ph: returned quantities come off the value and the received value; credits of returns that
+  // reduced the bills are not money paid, refunds received are money back (order.changes, when loaded).
+  const net = (l, q) => lineAmount(l.unitCost, q - (l.quantityReturned || 0), sellBy.get(l.productId));
+  const value = (order.lines || []).reduce((s, l) => s + net(l, l.quantity), 0);
+  const received = (order.lines || []).reduce((s, l) => s + net(l, l.quantityReceived), 0);
+  const changes = order.changes || [];
+  const credited = changes.reduce((s, c) => s + d(c.creditApplied), 0);
+  const creditKept = changes.reduce((s, c) => s + d(c.creditAmount) - d(c.creditApplied), 0);
+  const refunded = changes.reduce((s, c) => s + d(c.refundAmount), 0);
+  const returnedValue = (order.lines || []).reduce((s, l) => s + lineAmount(l.unitCost, l.quantityReturned || 0, sellBy.get(l.productId)), 0);
   const goods = (order.bills || []).filter((b) => b.kind !== "FREIGHT");
   const freight = (order.bills || []).filter((b) => b.kind === "FREIGHT");
   const billed = goods.reduce((s, b) => s + d(b.amount), 0);
@@ -184,10 +192,14 @@ export function poMoney(order, sellBy) {
   const prepaidUnapplied = (order.prepayments || []).reduce((s, p) => s + d(p.amount) - d(p.amountApplied), 0);
   // Cash actually paid for the goods: bill payments (without applied prepayments) + prepayments.
   const applied = (order.prepayments || []).reduce((s, p) => s + d(p.amountApplied), 0);
-  const paid = billPaid - applied + prepaid;
+  const paid = billPaid - applied - credited + prepaid - refunded;
   return {
     value,
     received,
+    credited,
+    creditKept,
+    refunded,
+    returnedValue,
     billed,
     paid,
     prepaid,

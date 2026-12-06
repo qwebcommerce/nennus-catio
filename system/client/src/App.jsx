@@ -28,6 +28,7 @@ import CustomerAccountDetail from "./pages/CustomerAccountDetail.jsx";
 import Returns from "./pages/Returns.jsx";
 import Purchases from "./pages/Purchases.jsx";
 import PurchaseOrders from "./pages/PurchaseOrders.jsx";
+import PurchaseDetail from "./pages/PurchaseDetail.jsx";
 import OnlineOrders from "./pages/OnlineOrders.jsx";
 import PetTypes from "./pages/PetTypes.jsx";
 import GroomingDesk from "./pages/GroomingDesk.jsx";
@@ -424,6 +425,14 @@ export default function App() {
             element={
               <Protected permission="purchases">
                 <Purchases />
+              </Protected>
+            }
+          />
+          <Route
+            path="/purchases/:id"
+            element={
+              <Protected permission="purchases">
+                <PurchaseDetail />
               </Protected>
             }
           />

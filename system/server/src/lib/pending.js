@@ -163,10 +163,13 @@ export async function pendingPayments(orgId, query = {}) {
         supplier: { select: { id: true, name: true, isFreight: true } },
         payments: { where: { paidAt: { lt: end } }, select: { amount: true } },
         prepaymentApplications: { where: { createdAt: { lt: end } }, select: { amount: true } },
+        // fix-ph: return / deletion credits reduce what is owed on the bill.
+        changeCredits: { where: { createdAt: { lt: end } }, select: { amount: true } },
       },
     });
     for (const b of bills) {
-      const paid = b.payments.reduce((s, p) => s + d(p.amount), 0) + b.prepaymentApplications.reduce((s, p) => s + d(p.amount), 0);
+      const paid = b.payments.reduce((s, p) => s + d(p.amount), 0) + b.prepaymentApplications.reduce((s, p) => s + d(p.amount), 0)
+        + b.changeCredits.reduce((s, p) => s + d(p.amount), 0);
       const owed = d(b.amount) - paid;
       if (owed <= 0) continue;
       const due = b.dueDate || new Date(`${qatarDayKey(b.createdAt)}T00:00:00Z`);
@@ -244,11 +247,13 @@ export async function pendingStock(orgId, query = {}) {
   const branchId = query.branchId ? String(query.branchId) : "";
   const [pos, sos] = await Promise.all([
     prisma.purchaseOrder.findMany({
-      where: { organizationId: orgId, status: { in: ["SENT", "PARTIALLY_RECEIVED"] }, ...(branchId ? { branchId } : {}) },
+      // fix-ph: a deleted (voided) purchase brings nothing more.
+      where: { organizationId: orgId, status: { in: ["SENT", "PARTIALLY_RECEIVED"] }, voidedAt: null, ...(branchId ? { branchId } : {}) },
       include: {
         lines: { include: { variant: { select: { label: true, labelEn: true } } } },
         bills: true,
         prepayments: true,
+        changes: true,
         supplier: { select: { id: true, name: true } },
         branch: { select: { id: true, name: true, nameEn: true } },
       },
@@ -346,6 +351,7 @@ export async function supplierBalances(orgId, query = {}) {
       supplierBills: {
         where: { createdAt: { lt: end } },
         select: {
+          id: true,
           amount: true,
           kind: true,
           dueDate: true,
@@ -354,28 +360,35 @@ export async function supplierBalances(orgId, query = {}) {
         },
       },
       prepayments: { where: { paidAt: { lt: end } }, select: { amount: true } },
+      // fix-ph: returns to the supplier (credits off what is owed) and refunds received.
+      purchaseChanges: { where: { createdAt: { lt: end } }, select: { creditAmount: true, refundAmount: true, value: true, credits: { select: { billId: true, amount: true } } } },
     },
     orderBy: { name: "asc" },
   });
   const rows = [];
-  const tot = { billed: 0, paid: 0, prepaid: 0, prepaidUnapplied: 0, balance: 0, overdue: 0 };
+  const tot = { billed: 0, paid: 0, prepaid: 0, prepaidUnapplied: 0, balance: 0, overdue: 0, returns: 0 };
   for (const s of suppliers) {
     let billed = 0;
     let paid = 0;
     let applied = 0;
     let overdue = 0;
+    // fix-ph: credits of returns / deletions per bill they reduced, and in total.
+    const creditOn = new Map();
+    for (const c of s.purchaseChanges) for (const cr of c.credits) creditOn.set(cr.billId, (creditOn.get(cr.billId) || 0) + d(cr.amount));
+    const credits = s.purchaseChanges.reduce((x, c) => x + d(c.creditAmount), 0);
+    const returns = s.purchaseChanges.reduce((x, c) => x + Math.max(0, -d(c.value)), 0);
     for (const b of s.supplierBills) {
       const bp = b.payments.reduce((x, p) => x + d(p.amount), 0);
       const ba = b.prepaymentApplications.reduce((x, p) => x + d(p.amount), 0);
       billed += d(b.amount);
       paid += bp;
       applied += ba;
-      const owed = d(b.amount) - bp - ba;
+      const owed = d(b.amount) - bp - ba - (creditOn.get(b.id) || 0);
       if (owed > 0 && b.dueDate && dayOf(b.dueDate) < day) overdue += owed;
     }
     const prepaid = s.prepayments.reduce((x, p) => x + d(p.amount), 0);
-    if (!billed && !prepaid) continue;
-    const row = { billed, paid, prepaid, prepaidUnapplied: prepaid - applied, balance: billed - paid - prepaid, overdue };
+    if (!billed && !prepaid && !credits) continue;
+    const row = { billed, paid, prepaid, prepaidUnapplied: prepaid - applied, balance: billed - paid - prepaid - credits, overdue, returns };
     for (const k of Object.keys(tot)) tot[k] += row[k];
     rows.push({
       supplierId: s.id,

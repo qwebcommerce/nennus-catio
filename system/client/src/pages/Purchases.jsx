@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
+import PurchaseHistory from "../components/PurchaseHistory.jsx";
 import { api, editErrorMessage, isStaleEdit } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useI18n } from "../context/LanguageContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import "./Ops.css";
 import useUxDialog from "../components/useUxDialog.jsx";
-import { formatDateTime } from "../utils/qatarDate.js";
 import { useActiveBranchId } from "../context/BranchContext.jsx";
 import { scanBeep, useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
 import { sameCode } from "../utils/barcode.js";
@@ -520,33 +520,10 @@ export default function Purchases() {
         </button>
       </form>
 
-      <div className="card" style={{ overflowX: "auto" }}>
-        <strong>{t("purchases.recent")}</strong>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, marginTop: 12 }}>
-          <thead>
-            <tr style={{ color: "var(--muted)", textAlign: "start" }}>
-              <th style={th}>{t("returns.colDate")}</th>
-              <th style={th}>{t("purchases.colSupplier")}</th>
-              <th style={th}>{t("returns.colItems")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((p) => (
-              <tr key={p.id}>
-                <td style={td}>{formatDateTime(p.createdAt, locale)}</td>
-                <td style={td}>{p.supplier?.name || "—"}</td>
-                <td style={td}>
-                  {p.items?.map((it) => `${nameOf(it.product) || "?"} ×${it.quantity} @${Number(it.unitCost).toFixed(2)}`).join(locale === "en" ? ", " : "، ")}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {/* fix-ph: the full purchase history (search, filters, export, actions) replaces the short list */}
+      <PurchaseHistory compact branchId={branchId || ""} refreshKey={list} />
       {dlg.element}
     </div>
   );
 }
 
-const th = { padding: "8px 6px", borderBottom: "1px solid var(--border)" };
-const td = { padding: "8px 6px", borderBottom: "1px solid var(--border)" };

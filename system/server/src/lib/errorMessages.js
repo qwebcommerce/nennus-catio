@@ -911,6 +911,15 @@ const EXACT = [
   ["افتح الصندوق قبل استلام نقد", "Open the till before taking cash"],
   ["هذه الفاتورة محذوفة — لا يمكن الإرجاع منها", "This sale was deleted. Nothing can be returned from it."],
   ["تعذر حفظ التغيير", "The change could not be saved"],
+  // ── fix-ph: purchase history actions (lib/purchaseChanges.js, routes/purchaseHistory.js) ──
+  ["هذه المشتريات محذوفة ولا يمكن تغييرها", "This purchase was deleted and cannot be changed"],
+  ["اكتب السبب (3 أحرف على الأقل)", "Write the reason (at least 3 characters)"],
+  ["اختر: استرداد نقدي أو بنكي، أو رصيد لدى المورد", "Choose: refund by cash, by bank, or keep as a credit with the supplier"],
+  ["السطر غير موجود في هذه المشتريات", "A line is not on this purchase"],
+  ["اختر سطراً وكمية للإرجاع", "Choose a line and a quantity to return"],
+  ["لا يمكن تغيير المورد بعد استلام البضاعة (الفواتير باسمه)", "The supplier cannot change after goods were received (the bills are in its name)"],
+  ["لا يمكن إضافة أو حذف أسطر بعد استلام البضاعة — استخدم الإرجاع", "Lines cannot be added or removed after goods were received. Use Return instead."],
+  ["لا يمكن تغيير المورد: توجد دفعات أو فواتير على هذا الأمر", "The supplier cannot change: there are payments or bills on this order"],
 ];
 
 const PATTERNS = [
@@ -1017,6 +1026,11 @@ const PATTERNS = [
   { ar: "الإجمالي الجديد أقل من المدفوع بمقدار {amount} — أكّد إرجاع الفرق للعميل", en: "The new total is {amount} below what the customer paid. Confirm that the difference is given back" },
   { ar: "المبلغ أكبر من المتبقي ({amount})", en: "The amount is more than is due ({amount})" },
   { ar: "لا يوجد مخزون كافٍ: {name}", en: "Not enough stock: {name}" },
+  // ── fix-ph: purchase history actions (lib/purchaseChanges.js) ──
+  { ar: "لا يمكن إخراج هذه الكمية: جزء منها بيع أو نُقل من الموقع. {list}", en: "This quantity cannot go out: some of it was already sold or moved from this location. {list}" },
+  { ar: "لا يمكن إرجاع أكثر من المستلم ناقص المرتجع ({name}: {n})", en: "You cannot return more than received minus already returned ({name}: {n})" },
+  { ar: "الكمية المستلمة لا تقل عن المرتجع ({name}: {n})", en: "The received quantity cannot be below what was already returned ({name}: {n})" },
+  { ar: "قيمة الأمر الجديدة أقل من الدفعات المقدمة ({n})", en: "The new order value is less than the prepayments ({n})" },
 ];
 
 /** Internal or mixed-language texts that stand for one of the messages above. */

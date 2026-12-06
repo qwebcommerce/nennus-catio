@@ -22,6 +22,7 @@ import {
   sellByMap,
 } from "../lib/purchaseExtras.js";
 import { todayDate } from "../lib/salesOrders.js";
+import { refuseIfVoided } from "../lib/purchaseChanges.js";
 
 const router = Router();
 router.use(authMiddleware);
@@ -46,6 +47,8 @@ const MONEY_INCLUDE = {
   prepayments: { orderBy: { paidAt: "asc" }, include: { proofFile: { select: FILE_SELECT } } },
   attachments: { select: FILE_SELECT, orderBy: { createdAt: "asc" } },
   supplier: { select: { id: true, name: true, paymentTermsDays: true } },
+  // fix-ph: returns / deletions / edits in the money summary
+  changes: true,
 };
 
 /** GET /:id/money — value, received, billed, paid, prepaid, freight, with the rows behind them. */
@@ -72,6 +75,7 @@ router.patch("/:id/terms", requireModule("purchasing", "edit"), async (req, res)
   const version = requireVersion(req);
   const order = await findOrder(req.user.organizationId, req.params.id);
   assertVersion(order, version);
+  refuseIfVoided(order);
   const body = req.body || {};
   const data = {};
   if ("expectedDate" in body) data.expectedDate = optDate(body.expectedDate, "expectedDate");
@@ -143,6 +147,7 @@ router.post("/:id/prepayments", requireModule("purchasing", "create"), async (re
     await lockPo(tx, orgId, order0.id);
     const order = await tx.purchaseOrder.findUnique({ where: { id: order0.id }, include: { lines: true, bills: true, prepayments: true } });
     if (order.status === "CANCELLED") throw fail(400, "PO_CANCELLED", "أمر الشراء ملغى", "This purchase order is cancelled");
+    refuseIfVoided(order);
     const sellBy = await sellByMap(tx, order.lines);
     const value = orderValue(order, sellBy);
     const goodsPaid = order.bills.filter((b) => b.kind !== "FREIGHT").reduce((s, b) => s + d(b.amountPaid), 0);
@@ -197,6 +202,7 @@ router.post("/:id/freight", requireModule("purchasing", "create"), async (req, r
   const result = await prisma.$transaction(async (tx) => {
     await lockPo(tx, orgId, order0.id);
     const order = await tx.purchaseOrder.findUnique({ where: { id: order0.id }, include: { lines: { orderBy: { id: "asc" } } } });
+    refuseIfVoided(order);
     if (!["SENT", "PARTIALLY_RECEIVED", "RECEIVED"].includes(order.status)) {
       throw fail(400, "FREIGHT_PO_STATUS", "أضف الشحن لأمر شراء مُرسل (ليس مسودة أو ملغى)", "Add freight to a sent order (not a draft or cancelled order)");
     }
