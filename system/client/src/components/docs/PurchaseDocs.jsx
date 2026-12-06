@@ -202,7 +202,7 @@ export function SupplierVoucher({ kind, id, onClose }) {
   const { data: v, error } = useDocData(`/api/documents/supplier-vouchers/${kind}/${id}`);
   const title = v?.kind === "PREPAYMENT" ? t("doc.v.titlePrepay") : v?.kind === "FREIGHT_PAYMENT" ? t("doc.v.titleFreight") : t("doc.v.title");
   return (
-    <DocFrame docKey="supplier-voucher" onClose={onClose} error={error} loading={!v}>
+    <DocFrame docKey="supplier-voucher" paper="other" onClose={onClose} error={error} loading={!v}>
       {v ? (
         <>
           <DocHeader title={title} reference={v.voucherNo} business={v.business} date={v.paidAt} />

@@ -26,6 +26,8 @@ import { dlgEntries } from "./translationsDlg.js";
 import { locEntries } from "./translationsLoc.js";
 // fix-inv: units, extra images, stock count & adjustment (merged last: renames win)
 import { invEntries } from "./translationsInv.js";
+// fix-rx: receipts, number inputs, van returns edit / delete
+import { rxEntries } from "./translationsRx.js";
 // fix-pos: till product search (touch) and held carts modal
 import { posEntries } from "./translationsPos.js";
 // fix-ops: toasts, supplier form, stock report (merged last: renames win)
@@ -1202,7 +1204,7 @@ const entries = [
 ];
 
 const ROOT = {};
-for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries, ...opsEntries, ...rcpEntries, ...woEntries, ...puiEntries]) {
+for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries, ...opsEntries, ...rcpEntries, ...woEntries, ...puiEntries, ...rxEntries]) {
   const parts = path.split(".");
   let cur = ROOT;
   for (let i = 0; i < parts.length - 1; i++) {

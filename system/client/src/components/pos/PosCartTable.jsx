@@ -1,4 +1,5 @@
 import React from "react";
+import { DraftNumberInput } from "../NumberInput.jsx";
 import { ShoppingCart, X } from "lucide-react";
 import { productDisplayName } from "../../utils/productName.js";
 import { isUnitPriceAtOrBelowCost } from "../../utils/saleCostWarning.js";
@@ -76,16 +77,15 @@ export default function PosCartTable({ lines, onChangeQty, onRemove, canGiveFree
                       >
                         −
                       </button>
-                      <input
+                      {/* fix-rx: keeps what is typed ("1." / ".5" kg, an emptied box) until it is a quantity */}
+                      <DraftNumberInput
                         className="pos-qty__input"
-                        type="number"
-                        inputMode="decimal"
-                        min={weight ? 0.001 : 1}
-                        step={weight ? 0.001 : 1}
-                        max={stockShown}
-                        value={shownQty(line)}
+                        decimals={weight ? 3 : 0}
+                        value={line.quantity}
+                        toText={(q) => String(weight ? Number((q / 1000).toFixed(3)) : q)}
+                        fromText={(n) => (weight ? Math.round(n * 1000) : Math.round(n))}
                         aria-label={t("pui.col.qty")}
-                        onChange={(e) => onChangeQty(key, weight ? Math.round(Number(e.target.value) * 1000) : Number(e.target.value))}
+                        onValue={(q) => onChangeQty(key, q)}
                       />
                       <button
                         type="button"

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { NumberInput } from "./NumberInput.jsx";
 import { api } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -106,7 +107,7 @@ export function PoExtras({ order, suppliers, onChanged, setMsg, onVoucher }) {
               }, t("so.prepaymentSaved"), "prepay");
             }}
           >
-            <label><span>{t("fd.amount")}</span><input type="number" required min="0.01" step="0.01" value={prepay.amount} onChange={(e) => setPrepay({ ...prepay, amount: e.target.value })} aria-label={t("so.prepaymentAmount")} /></label>
+            <label><span>{t("fd.amount")}</span><NumberInput required value={prepay.amount} onChange={(v) => setPrepay({ ...prepay, amount: v })} aria-label={t("so.prepaymentAmount")} /></label>
             <label>
               <span>{t("fd.paidFrom")}</span>
               <select value={prepay.method} onChange={(e) => setPrepay({ ...prepay, method: e.target.value })} aria-label={t("so.prepaymentMethod")}>
@@ -160,7 +161,7 @@ export function PoExtras({ order, suppliers, onChanged, setMsg, onVoucher }) {
                 {freightCompanies.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </label>
-            <label><span>{t("fd.amount")}</span><input type="number" required min="0.01" step="0.01" value={freight.amount} onChange={(e) => setFreight({ ...freight, amount: e.target.value })} aria-label={t("so.freightAmount")} /></label>
+            <label><span>{t("fd.amount")}</span><NumberInput required value={freight.amount} onChange={(v) => setFreight({ ...freight, amount: v })} aria-label={t("so.freightAmount")} /></label>
             <label><span>{t("so.reference")}</span><input value={freight.reference} onChange={(e) => setFreight({ ...freight, reference: e.target.value })} /></label>
             <label><span>{t("so.dueDate")}</span><input type="date" min={qatarYmd()} value={freight.dueDate} onChange={(e) => setFreight({ ...freight, dueDate: e.target.value })} /></label>
             <ProofUpload key={`f${keys.freight}`} value={freight.proofFileId} onChange={(v) => setFreight((x) => ({ ...x, proofFileId: v }))} label={t("so.freightDoc")} />

@@ -10,7 +10,8 @@ import { lineDirhams, money2 } from "../utils/soMoney.js";
 import { FileLink, PageTabs, ProofUpload, money, proofNeeded } from "../components/BizShared.jsx";
 import PosSubNav from "../components/PosSubNav.jsx";
 import { ConfirmBadge } from "../components/PaymentConfirmShared.jsx";
-import { DocHeader } from "../components/docs/DocShared.jsx";
+import { DocHeader, useDocPaper } from "../components/docs/DocShared.jsx";
+import { NumberInput, parseNumberInput } from "../components/NumberInput.jsx";
 import { printDocument } from "../utils/printDocument.js";
 
 /**
@@ -261,6 +262,8 @@ function NoteEditor({ meta, onCancel, onSaved }) {
   const [products, setProducts] = useState([]);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  // fix-rx: field errors shown under each number field on submit ({ "price:0": key, "qty:0": key, discount: key })
+  const [fieldErr, setFieldErr] = useState({});
   useEffect(() => {
     if (!form.branchId && mainBranch) setForm((f) => ({ ...f, branchId: mainBranch.id }));
   }, [mainBranch?.id]);
@@ -281,11 +284,14 @@ function NoteEditor({ meta, onCancel, onSaved }) {
     return p?.sellBy === "WEIGHT" ? Math.round(n * 1000) : Math.round(n);
   };
   const setLine = (i, patch) => setLines((prev) => prev.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  // fix-rx: the unit price field shows the list price until it is changed; once changed it keeps
+  // exactly what is typed (empty included: it no longer jumps back to the list price).
+  const priceText = (line) => (line.priceEdited || line.unitPrice !== "" ? line.unitPrice : productOf(line.productId) ? listPrice(line).toFixed(2) : "");
   const preview = useMemo(() => {
     let subtotal = 0;
     for (const line of lines) {
       if (!line.productId || line.isFree) continue;
-      const price = line.unitPrice !== "" ? line.unitPrice : listPrice(line);
+      const price = line.priceEdited || line.unitPrice !== "" ? parseNumberInput(line.unitPrice).value || 0 : listPrice(line);
       subtotal += lineDirhams(price, qtyOf(line), productOf(line.productId)?.sellBy);
     }
     const discount = Math.min(Math.round(Number(form.discountAmount || 0) * 100) || 0, subtotal);
@@ -300,18 +306,39 @@ function NoteEditor({ meta, onCancel, onSaved }) {
       setMsg(t("po.variantRequired"));
       return;
     }
+    // fix-rx: check every number field on submit (empty unit price → field error, not the list price)
+    const errs = {};
+    lines.forEach((l, i) => {
+      if (!l.productId) return;
+      const weight = productOf(l.productId)?.sellBy === "WEIGHT";
+      const q = parseNumberInput(l.quantity, { decimals: weight ? 3 : 0, allowZero: false });
+      if (q.error) errs[`qty:${i}`] = q.error;
+      if (!l.isFree && (l.priceEdited || l.unitPrice !== "")) {
+        const pr = parseNumberInput(l.unitPrice);
+        if (pr.error) errs[`price:${i}`] = pr.error;
+      }
+    });
+    const disc = parseNumberInput(form.discountAmount, { required: false });
+    if (disc.error) errs.discount = disc.error;
+    setFieldErr(errs);
+    if (Object.keys(errs).length) {
+      const firstPrice = lines.findIndex((l, i) => errs[`price:${i}`]);
+      setMsg(firstPrice >= 0 && errs[`price:${firstPrice}`] === "rx.input.required" ? t("rx.unitPriceRequired", { name: name(productOf(lines[firstPrice].productId) || {}) }) : t("rx.fixFields"));
+      return;
+    }
     setBusy(true);
     try {
       const saved = await api("/api/b2b/delivery-notes", {
         method: "POST",
         body: {
           ...form,
+          discountAmount: disc.value == null ? "" : String(disc.value),
           paymentTermsDays: form.paymentTermsDays === "" ? null : Number(form.paymentTermsDays),
           lines: lines.filter((l) => l.productId).map((l) => ({
             productId: l.productId,
             variantId: l.variantId || null,
             quantity: qtyOf(l),
-            ...(l.unitPrice !== "" ? { unitPrice: l.unitPrice } : {}),
+            ...(!l.isFree && (l.priceEdited || l.unitPrice !== "") ? { unitPrice: String(parseNumberInput(l.unitPrice).value) } : {}),
             isFree: Boolean(l.isFree),
           })),
         },
@@ -368,7 +395,7 @@ function NoteEditor({ meta, onCancel, onSaved }) {
             <div key={i} className="biz-line" data-line={i}>
               <label>
                 <span>{t("po.product")}</span>
-                <select required value={line.productId} onChange={(e) => setLine(i, { productId: e.target.value, variantId: "", unitPrice: "" })} aria-label={`${t("po.product")} ${i + 1}`}>
+                <select required value={line.productId} onChange={(e) => setLine(i, { productId: e.target.value, variantId: "", unitPrice: "", priceEdited: false })} aria-label={`${t("po.product")} ${i + 1}`}>
                   <option value="">—</option>
                   {products.map((row) => <option key={row.id} value={row.id}>{name(row)}</option>)}
                 </select>
@@ -376,7 +403,7 @@ function NoteEditor({ meta, onCancel, onSaved }) {
               {p?.variants?.length ? (
                 <label>
                   <span>{t("pos.variant")}</span>
-                  <select required value={line.variantId} onChange={(e) => setLine(i, { variantId: e.target.value, unitPrice: "" })}>
+                  <select required value={line.variantId} onChange={(e) => setLine(i, { variantId: e.target.value, unitPrice: "", priceEdited: false })}>
                     <option value="">—</option>
                     {p.variants.filter((v) => v.isActive !== false).map((v) => <option key={v.id} value={v.id}>{locale === "en" ? v.labelEn || v.label : v.label}</option>)}
                   </select>
@@ -384,11 +411,11 @@ function NoteEditor({ meta, onCancel, onSaved }) {
               ) : null}
               <label>
                 <span>{t("po.quantity")}{p?.sellBy === "WEIGHT" ? ` (${t("so.kg")})` : ""}</span>
-                <input required type="number" min={p?.sellBy === "WEIGHT" ? "0.001" : "1"} step={p?.sellBy === "WEIGHT" ? "0.001" : "1"} value={line.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} aria-label={`${t("po.quantity")} ${i + 1}`} />
+                <NumberInput aria-required="true" decimals={p?.sellBy === "WEIGHT" ? 3 : 0} value={line.quantity} onChange={(v) => setLine(i, { quantity: v })} aria-label={`${t("po.quantity")} ${i + 1}`} error={fieldErr[`qty:${i}`]} />
               </label>
               <label>
                 <span>{t("so.unitPrice")}</span>
-                <input type="number" min="0" step="0.01" disabled={!canPrice || line.isFree} value={line.unitPrice !== "" ? line.unitPrice : p ? listPrice(line).toFixed(2) : ""} onChange={(e) => setLine(i, { unitPrice: e.target.value })} />
+                <NumberInput disabled={!canPrice || line.isFree} value={priceText(line)} onChange={(v) => setLine(i, { unitPrice: v, priceEdited: true })} data-testid={`b2b-unit-price-${i}`} error={fieldErr[`price:${i}`]} errorTestId={`b2b-unit-price-error-${i}`} />
               </label>
               {canFree ? (
                 <label className="biz-check">
@@ -412,7 +439,7 @@ function NoteEditor({ meta, onCancel, onSaved }) {
         <div className="biz-grid">
           <label>
             <span>{t("so.orderDiscount")}</span>
-            <input type="number" min="0" step="0.01" value={form.discountAmount} onChange={(e) => setForm({ ...form, discountAmount: e.target.value })} />
+            <NumberInput value={form.discountAmount} onChange={(v) => setForm({ ...form, discountAmount: v })} error={fieldErr.discount} />
           </label>
         </div>
         <div className="fd-totals">
@@ -733,7 +760,7 @@ function InvoiceDetail({ id, meta, onBack, onOpenNote, onOpenReceipt }) {
           <div className="biz-grid">
             <label>
               <span>{t("fd.amount")} *</span>
-              <input required type="number" min="0.01" step="0.01" max={inv.openToCollect ?? inv.balance} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} aria-label={t("fd.amount")} />
+              <NumberInput required value={pay.amount} onChange={(v) => setPay({ ...pay, amount: v })} aria-label={t("fd.amount")} />
             </label>
             <label>
               <span>{t("b2b.methodLabel")}</span>
@@ -829,11 +856,14 @@ function ReceiptDetail({ id, onBack, onOpenInvoice }) {
   const [r, setR] = useState(null);
   const [msg, setMsg] = useState("");
   const [printView, setPrintView] = useState(false);
+  // fix-rx: on 80 / 58 mm paper ("Other documents" in Settings → Print) the cash receipt is a receipt
+  // column; delivery notes and invoices (many columns, signatures) stay A4.
+  const docPaper = useDocPaper("other");
   useEffect(() => { api(`/api/b2b/receipts/${id}`).then(setR).catch((e) => setMsg(e.message)); }, [id]);
   if (!r) return msg ? <div role="alert" className="fd-alert">{msg}</div> : <div className="card">{t("common.loading")}</div>;
   const balance = (Number(r.invoice?.total || 0) - Number(r.invoice?.amountPaid || 0)).toFixed(2);
   const doc = (
-    <div className="print-invoice biz-print-doc b2b-print rg-doc" data-doc="receipt">
+    <div className={`print-invoice biz-print-doc b2b-print rg-doc${docPaper ? ` ${docPaper}` : ""}`} data-doc="receipt">
       <PrintHeader title={t("b2b.receipt")} reference={r.reference} />
       <div>{t("b2b.receivedFrom")}: <strong>{custName(r.customer)}</strong></div>
       <div>{t("b2b.invoice")}: {r.invoice?.reference} · {t("b2b.invoiceDate")}: {dayText(r.invoice?.invoiceDate, locale)}</div>

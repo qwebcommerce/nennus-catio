@@ -1,4 +1,5 @@
 import React from "react";
+import { NumberInput } from "./NumberInput.jsx";
 import { divRound, money2, toDirhams } from "../utils/money.js";
 import { branchDisplayName } from "../utils/displayLabels.js";
 import "./ProductPricing.css";
@@ -122,15 +123,11 @@ export function PricingFields({ values, onChange, sellBy, piecesPerCarton, canSe
         {canSeeCosts ? (
           <label className="pp-field">
             <span>{perKg ? t("pp.costPerKg") : t("pp.costPerPiece")}</span>
-            <input
+            <NumberInput
               style={inputStyle}
-              type="number"
-              min={0}
-              step="0.01"
-              inputMode="decimal"
               value={values.cost ?? ""}
               disabled={!canEditCosts}
-              onChange={(e) => onChange({ cost: e.target.value })}
+              onChange={(v) => onChange({ cost: v })}
               data-testid="pp-cost"
             />
             <small>{t("pp.costHint")}</small>
@@ -139,15 +136,11 @@ export function PricingFields({ values, onChange, sellBy, piecesPerCarton, canSe
         ) : null}
         <label className="pp-field">
           <span>{perKg ? t("pp.sellingPerKg") : t("pp.sellingPrice")} *</span>
-          <input
+          <NumberInput
             style={inputStyle}
-            type="number"
-            min={0}
-            step="0.01"
-            inputMode="decimal"
             required
             value={values.price ?? ""}
-            onChange={(e) => onChange({ price: e.target.value })}
+            onChange={(v) => onChange({ price: v })}
             data-testid="pp-price"
           />
           <small>{t("pp.sellingHint")}</small>
@@ -155,14 +148,10 @@ export function PricingFields({ values, onChange, sellBy, piecesPerCarton, canSe
         </label>
         <label className="pp-field">
           <span>{t("pp.wholesalePrice")}</span>
-          <input
+          <NumberInput
             style={inputStyle}
-            type="number"
-            min={0}
-            step="0.01"
-            inputMode="decimal"
             value={values.wholesalePrice ?? ""}
-            onChange={(e) => onChange({ wholesalePrice: e.target.value })}
+            onChange={(v) => onChange({ wholesalePrice: v })}
             data-testid="pp-wholesale"
           />
           <small>{t("pp.wholesaleHint")}</small>

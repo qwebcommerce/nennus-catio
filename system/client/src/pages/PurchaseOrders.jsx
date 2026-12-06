@@ -12,6 +12,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { PageTabs } from "../components/BizShared.jsx";
 import { PendingPayments, PendingStock, SupplierBalances } from "../components/PendingPanels.jsx";
 import { PoExtras } from "../components/PoExtras.jsx";
+import { NumberInput, parseNumberInput } from "../components/NumberInput.jsx";
 import useUxDialog from "../components/useUxDialog.jsx";
 // fix-rg: printable PO / status sheet / vouchers and the payment + receipt status pair
 import { PoDocument, SupplierVoucher } from "../components/docs/PurchaseDocs.jsx";
@@ -90,6 +91,8 @@ export default function PurchaseOrders() {
     return variant ? `${name} · ${locale === "en" ? variant.labelEn || variant.label : variant.label}` : name;
   };
   const setLine = (i, patch) => setLines((prev) => prev.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  // fix-rx: field errors under the quantity / unit cost fields on submit ({ "qty:0", "cost:0" })
+  const [fieldErr, setFieldErr] = useState({});
   /** Runs one action; errors show at the top instead of being lost. */
   const run = async (fn, done) => {
     if (busy) return;
@@ -111,6 +114,20 @@ export default function PurchaseOrders() {
     // A product with variants is stocked per variant: the line must say which one.
     if (lines.some((l) => productOf(l.productId)?.variants?.length && !l.variantId)) {
       setMsg(t("po.variantRequired"));
+      return;
+    }
+    // fix-rx: an empty unit cost was sent as 0; now every quantity / cost is checked first
+    const errs = {};
+    lines.forEach((l, i) => {
+      const q = parseNumberInput(l.quantity, { decimals: 0, allowZero: false });
+      if (q.error) errs[`qty:${i}`] = q.error;
+      const c = parseNumberInput(l.unitCost);
+      if (c.error) errs[`cost:${i}`] = c.error;
+    });
+    setFieldErr(errs);
+    if (Object.keys(errs).length) {
+      const first = lines.findIndex((l, i) => errs[`cost:${i}`] === "rx.input.required");
+      setMsg(first >= 0 ? t("rx.unitCostRequired", { name: lineName(lines[first]) || "" }) : t("rx.fixFields"));
       return;
     }
     run(async () => {
@@ -208,11 +225,11 @@ export default function PurchaseOrders() {
               ) : null}
               <label style={fld}>
                 <span>{t("po.quantity")}{product?.sellBy === "WEIGHT" ? ` (${t("po.grams")})` : ""}</span>
-                <input style={inp} required type="number" min="1" step="1" value={line.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
+                <NumberInput style={inp} aria-required="true" decimals={0} value={line.quantity} onChange={(v) => setLine(i, { quantity: v })} error={fieldErr[`qty:${i}`]} />
               </label>
               <label style={fld}>
                 <span>{t("po.unitCost")}{product?.sellBy === "WEIGHT" ? ` (${t("pos.perKg")})` : ""}</span>
-                <input style={inp} required type="number" min="0" step="0.01" value={line.unitCost} onChange={(e) => setLine(i, { unitCost: e.target.value })} />
+                <NumberInput style={inp} aria-required="true" value={line.unitCost} onChange={(v) => setLine(i, { unitCost: v })} error={fieldErr[`cost:${i}`]} errorTestId={`po-unit-cost-error-${i}`} data-testid={`po-unit-cost-${i}`} />
               </label>
               {lines.length > 1 ? (
                 <button type="button" onClick={() => setLines((prev) => prev.filter((_, j) => j !== i))}>{t("po.removeLine")}</button>
@@ -245,15 +262,12 @@ export default function PurchaseOrders() {
                 {open && line.quantity > line.quantityReceived ? (
                   <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                     <span>{t("po.receiveNow")}</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max={line.quantity - line.quantityReceived}
-                      step="1"
+                    <NumberInput
+                      decimals={0}
                       style={{ width: 90, boxSizing: "border-box" }}
                       value={receiveQty(order, line)}
                       data-receive-line={line.id}
-                      onChange={(e) => setReceive((prev) => ({ ...prev, [line.id]: e.target.value }))}
+                      onChange={(v) => setReceive((prev) => ({ ...prev, [line.id]: v }))}
                     />
                   </label>
                 ) : null}

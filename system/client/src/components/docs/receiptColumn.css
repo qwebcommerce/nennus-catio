@@ -1,0 +1,112 @@
+/*
+ * fix-rx: one content column for every receipt and document (docs/testing/receipts-inputs-van-returns.md).
+ *
+ * Client photo (grooming booking receipt, 80 mm): the company block was centred on one axis, the
+ * title / number / date block further right, and the details table and totals had a wider left
+ * edge, with a large empty gap between the blocks. Causes (shared document frame, DocHeader):
+ *  - on thermal paper the header was turned into a flex COLUMN while its two parts kept their
+ *    row flex-basis (220 px / 180 px) — in a column that is a minimum HEIGHT: the big gaps;
+ *  - the company part (.rg-doc-biz) stayed a flex row, so the company block shrank to its text
+ *    and sat at the start of the column while the title was centred on the whole width.
+ * Rule now: on 80 / 58 mm paper every block of a receipt (company block, header lines, title,
+ * facts, table, totals, footer) spans the same printable column (72 / 48 mm) with the same left
+ * and right edges, stacked with small fixed gaps; the column is centred on the paper. A4 / A5
+ * documents keep their two-part header (company | title) inside the same outer edges.
+ *
+ * This file is imported by CompanyHeader.jsx (every receipt has a company block). index.css is
+ * loaded after it, so the rules use the receipt classes plus !important where index.css sets the
+ * same property.
+ */
+
+/* ---- thermal: the header is a plain stack ---- */
+.print-invoice.print-paper--thermal80 .rg-doc-head,
+.print-invoice.print-paper--thermal58 .rg-doc-head {
+  display: block !important;
+  width: 100% !important;
+  margin: 0 0 6px !important;
+  padding: 0 0 4px !important;
+}
+.print-invoice.print-paper--thermal80 .rg-doc-head > .rg-doc-biz,
+.print-invoice.print-paper--thermal58 .rg-doc-head > .rg-doc-biz,
+.print-invoice.print-paper--thermal80 .rg-doc-head > .rg-doc-title,
+.print-invoice.print-paper--thermal58 .rg-doc-head > .rg-doc-title {
+  display: block !important;
+  flex: none !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+.print-invoice.print-paper--thermal80 .rg-doc-head > .rg-doc-title,
+.print-invoice.print-paper--thermal58 .rg-doc-head > .rg-doc-title {
+  text-align: center !important;
+  padding-top: 4px;
+}
+.print-invoice.print-paper--thermal80 .rg-doc-title h2,
+.print-invoice.print-paper--thermal58 .rg-doc-title h2 { margin: 0 0 2px !important; }
+
+/* ---- thermal: every block on the same column edges ---- */
+.print-invoice.print-paper--thermal80 .co-head,
+.print-invoice.print-paper--thermal58 .co-head {
+  display: flex !important;
+  width: 100% !important;
+  margin: 0 0 4px !important;
+  padding: 0 0 4px !important;
+}
+.print-invoice.print-paper--thermal80 .rcp-head-lines,
+.print-invoice.print-paper--thermal58 .rcp-head-lines { width: 100%; margin: 0 0 4px !important; }
+.print-invoice.print-paper--thermal80 > .inv,
+.print-invoice.print-paper--thermal58 > .inv,
+.print-invoice.print-paper--thermal80 > div:not([class]),
+.print-invoice.print-paper--thermal58 > div:not([class]) { width: 100% !important; margin: 0 !important; padding: 0 !important; }
+.print-invoice.print-paper--thermal80 .inv-title,
+.print-invoice.print-paper--thermal58 .inv-title,
+.print-invoice.print-paper--thermal80 [data-testid="receipt-title"],
+.print-invoice.print-paper--thermal58 [data-testid="receipt-title"] { width: 100%; margin-inline: 0 !important; text-align: center !important; }
+.print-invoice.print-paper--thermal80 table,
+.print-invoice.print-paper--thermal58 table,
+.print-invoice.print-paper--thermal80 .rg-doc-facts,
+.print-invoice.print-paper--thermal58 .rg-doc-facts,
+.print-invoice.print-paper--thermal80 .rg-doc-sum,
+.print-invoice.print-paper--thermal58 .rg-doc-sum,
+.print-invoice.print-paper--thermal80 .inv-meta,
+.print-invoice.print-paper--thermal58 .inv-meta,
+.print-invoice.print-paper--thermal80 .inv-sums,
+.print-invoice.print-paper--thermal58 .inv-sums,
+.print-invoice.print-paper--thermal80 .inv-total,
+.print-invoice.print-paper--thermal58 .inv-total,
+.print-invoice.print-paper--thermal80 .rcp-foot,
+.print-invoice.print-paper--thermal58 .rcp-foot {
+  width: 100% !important;
+  margin-inline: 0 !important;
+  box-sizing: border-box;
+}
+.print-invoice.print-paper--thermal80 table,
+.print-invoice.print-paper--thermal58 table { margin-top: 4px !important; margin-bottom: 0 !important; }
+.print-invoice.print-paper--thermal80 .rg-doc-facts,
+.print-invoice.print-paper--thermal58 .rg-doc-facts { margin-block: 4px !important; }
+.print-invoice.print-paper--thermal80 .rg-doc-sum,
+.print-invoice.print-paper--thermal58 .rg-doc-sum { margin-top: 6px !important; }
+/* Weight / big totals: the amount never pushes the column wider. */
+.print-invoice.print-paper--thermal80 .rg-doc-total > span:last-child,
+.print-invoice.print-paper--thermal58 .rg-doc-total > span:last-child { white-space: nowrap; }
+/* Documents with signature lines / extra blocks (B2B, sales orders) on thermal paper. */
+.print-invoice.print-paper--thermal80 .rg-sign,
+.print-invoice.print-paper--thermal58 .rg-sign,
+.print-invoice.print-paper--thermal80 .b2b-sign,
+.print-invoice.print-paper--thermal58 .b2b-sign { grid-template-columns: 1fr !important; gap: 14px !important; margin-top: 14px !important; }
+.print-invoice.print-paper--thermal80.biz-print-doc,
+.print-invoice.print-paper--thermal58.biz-print-doc { padding: 1mm 2mm 0 !important; }
+.print-invoice.print-paper--thermal58.biz-print-doc { padding: 1mm 1mm 0 !important; }
+
+/* ---- A4 / A5 / Letter: the document is centred on the page (was flush left in print) ---- */
+@media print {
+  .print-invoice.print-paper--a4,
+  .print-invoice.print-paper--a5,
+  .print-invoice.print-paper--letter { margin-left: auto !important; margin-right: auto !important; }
+}
+
+/* Titles inside the column are centred even where the page styles headings to the start (B2B). */
+.print-invoice.print-paper--thermal80 .rg-doc-title h2,
+.print-invoice.print-paper--thermal58 .rg-doc-title h2,
+.print-invoice.print-paper--thermal80 .rg-doc-title .rg-doc-ref,
+.print-invoice.print-paper--thermal58 .rg-doc-title .rg-doc-ref { text-align: center !important; }
