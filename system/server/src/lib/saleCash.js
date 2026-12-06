@@ -179,7 +179,8 @@ export async function computeSessionCashUp(db, session, closedAt = new Date()) {
   // Van returns paid back in cash from this session (routes/vanReturns.js links them).
   let vanReturnsCash = 0;
   const vanReturns = await db.vanReturn.findMany({
-    where: { cashSessionId: session.id, paidMethod: "CASH" },
+    // fix-rx: a deleted (voided) return's cash is back in the drawer
+    where: { cashSessionId: session.id, paidMethod: "CASH", paymentStatus: "PAID", status: { not: "VOIDED" } },
     select: { amountOwed: true },
   });
   for (const r of vanReturns) vanReturnsCash += d(r.amountOwed);

@@ -192,6 +192,7 @@ export async function pendingPayments(orgId, query = {}) {
       where: {
         organizationId: orgId,
         amountOwed: { gt: 0 },
+        status: { not: "VOIDED" }, // fix-rx: deleted returns owe nothing
         collectedAt: { lt: end },
         OR: [{ paymentStatus: "UNPAID" }, { paidAt: { gte: end } }],
       },

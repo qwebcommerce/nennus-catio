@@ -59,6 +59,7 @@ export default function VanReturnsDesk() {
             <select value={status} onChange={(e) => setStatus(e.target.value)} data-testid="desk-status">
               <option value="IN_VAN">{t("vr.tab.IN_VAN")}</option>
               <option value="RECEIVED">{t("vr.tab.RECEIVED")}</option>
+              <option value="VOIDED">{t("rx.vr.tabDeleted")}</option>
               <option value="">{t("vr.tab.ALL")}</option>
             </select>
           </label>
