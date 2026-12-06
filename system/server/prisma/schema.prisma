@@ -160,6 +160,8 @@ model Organization {
   stockAdjustments        StockAdjustment[]
   productVariants         ProductVariant[]
   purchaseOrders          PurchaseOrder[]
+  /// fix-ph: purchase returns, deletions and edits of received purchases
+  purchaseChanges         PurchaseChange[]
   supplierBills           SupplierBill[]
   stockMovements          StockMovement[]
   stockHolds              StockHold[]
@@ -952,6 +954,8 @@ model Branch {
   deliveryStops  DeliveryStop[]
   inventoryLots  InventoryLot[]
   purchaseOrders PurchaseOrder[]
+  /// fix-ph
+  purchaseChanges PurchaseChange[]
   stockMovements StockMovement[]
   stockHolds     StockHold[]
   variantStocks  VariantStock[]
@@ -995,6 +999,8 @@ model Supplier {
   /// Default payment terms in days (Net 30 = 30). Null = due on receipt.
   paymentTermsDays Int?
   prepayments    SupplierPrepayment[]
+  /// fix-ph
+  purchaseChanges PurchaseChange[]
 }
 
 /// fix-gl: chart of accounts (docs/testing/accounting-core.md). `name` is Arabic, `nameEn` English.
@@ -1581,6 +1587,8 @@ model User {
   expensesCreated Expense[] @relation("ExpenseCreatedBy")
   appointmentsCreated Appointment[] @relation("AppointmentCreatedBy")
   purchaseOrdersCreated PurchaseOrder[]
+  /// fix-ph
+  purchaseChanges       PurchaseChange[]
   stockMovements StockMovement[]
   // fix-inv
   stockAdjustments StockAdjustment[]
@@ -2318,6 +2326,12 @@ model PurchaseOrder {
   paymentDueDate DateTime?           @db.Date
   prepayments    SupplierPrepayment[]
   attachments    BusinessFile[]
+  /// fix-ph: deleted (voided) with a reason; the record stays visible as "Deleted".
+  voidedAt       DateTime?
+  voidReason     String?
+  voidedByUserId String?
+  /// fix-ph: returns to the supplier, deletions and edits after receipt.
+  changes        PurchaseChange[]
 }
 
 model PurchaseOrderLine {
@@ -2330,6 +2344,8 @@ model PurchaseOrderLine {
   quantity         Int
   quantityReceived Int            @default(0)
   unitCost         Int
+  /// fix-ph: quantity sent back to the supplier (returns and deletions).
+  quantityReturned Int            @default(0)
 
   @@index([orderId])
 }
@@ -2364,6 +2380,11 @@ model SupplierBill {
   freightExpensed Int               @default(0)
   userId         String?
   prepaymentApplications SupplierPrepaymentApplication[]
+  /// fix-ph: a bill raised by an edit of a received purchase (posted by the change's journal).
+  purchaseChangeId String?
+  purchaseChange PurchaseChange?    @relation("ChangeBill", fields: [purchaseChangeId], references: [id], onDelete: SetNull)
+  /// fix-ph: return / deletion credits that reduced this bill.
+  changeCredits  PurchaseChangeCredit[]
 }
 
 model SupplierPayment {
@@ -3114,6 +3135,8 @@ model BusinessFile {
   salesOrderPaymentProofs SalesOrderPayment[]     @relation("SalesOrderPaymentProof")
   prepaymentProofs        SupplierPrepayment[]    @relation("PrepaymentProof")
   b2bReceiptProofs        B2bReceipt[]            @relation("B2bReceiptProof")
+  /// fix-ph: proof of a supplier refund received by bank.
+  purchaseChangeProofs    PurchaseChange[]        @relation("PurchaseChangeProof")
   /// fix-co: the company logo (purpose COMPANY_LOGO).
   companyLogoOf           CompanyProfile[]        @relation("CompanyLogo")
   /// fix-wo: the photo of a stock write-off (purpose WRITE_OFF_PHOTO).
@@ -3802,4 +3825,85 @@ model ReceiptSettings {
   receiptCode    String       @default("NONE")
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+}
+
+/// fix-ph: what a purchase change is: a return to the supplier, a deletion (void) or an edit after receipt.
+enum PurchaseChangeKind {
+  RETURN
+  VOID
+  EDIT
+}
+
+/// fix-ph: a change to a received purchase (docs/testing/purchase-history.md). Stock moves through the
+/// stock ledger (lines); the supplier side is `value` (signed: negative = we owe less), settled by
+/// creditAmount (off what we owe; creditApplied of it reduced this order's open bills, the rest is a
+/// credit with the supplier) and refundAmount (money the supplier paid back, by refundMethod).
+/// A positive value raises a bill (SupplierBill.purchaseChangeId). One journal per change.
+model PurchaseChange {
+  id                String                 @id @default(cuid())
+  organizationId    String
+  organization      Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrderId   String
+  purchaseOrder     PurchaseOrder          @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  supplierId        String
+  supplier          Supplier               @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  branchId          String
+  branch            Branch                 @relation(fields: [branchId], references: [id])
+  kind              PurchaseChangeKind
+  reason            String
+  /// Signed dirhams at the purchase cost: negative = we owe the supplier less.
+  value             Int                    @default(0)
+  /// Signed change of the stock value at the location (dirhams).
+  stockValue        Int                    @default(0)
+  creditAmount      Int                    @default(0)
+  creditApplied     Int                    @default(0)
+  refundAmount      Int                    @default(0)
+  refundMethod      SupplierPayMethod?
+  refundReference   String?
+  refundProofFileId String?
+  refundProofFile   BusinessFile?          @relation("PurchaseChangeProof", fields: [refundProofFileId], references: [id], onDelete: Restrict)
+  /// EDIT: the order before and after (lines, terms) for the history.
+  before            Json?
+  after             Json?
+  userId            String
+  user              User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt         DateTime               @default(now())
+  lines             PurchaseChangeLine[]
+  credits           PurchaseChangeCredit[]
+  bills             SupplierBill[]         @relation("ChangeBill")
+
+  @@index([organizationId, createdAt])
+  @@index([purchaseOrderId])
+}
+
+model PurchaseChangeLine {
+  id         String         @id @default(cuid())
+  changeId   String
+  change     PurchaseChange @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  /// The purchase-order line (kept as text: a line can be removed later only while nothing is received).
+  lineId     String
+  productId  String
+  variantId  String?
+  /// Signed stock change (pieces, or grams for weight goods).
+  quantity   Int
+  unitCost   Int
+  costBefore Int?
+  costAfter  Int?
+  value      Int
+  stockValue Int
+
+  @@index([changeId])
+}
+
+model PurchaseChangeCredit {
+  id        String         @id @default(cuid())
+  changeId  String
+  change    PurchaseChange @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  billId    String
+  bill      SupplierBill   @relation(fields: [billId], references: [id], onDelete: Cascade)
+  amount    Int
+  createdAt DateTime       @default(now())
+
+  @@index([billId])
+  @@index([changeId])
 }

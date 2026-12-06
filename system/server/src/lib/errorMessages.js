@@ -882,6 +882,15 @@ const EXACT = [
   ["الصورة يجب أن تكون JPEG أو PNG أو WebP", "The photo must be a JPEG, PNG or WebP image"],
   ["معرّف الطلب مطلوب", "The request id is missing"],
   ["معرّف الطلب مستخدم من قبل", "This request id was already used"],
+  // ── fix-ph: purchase history actions (lib/purchaseChanges.js, routes/purchaseHistory.js) ──
+  ["هذه المشتريات محذوفة ولا يمكن تغييرها", "This purchase was deleted and cannot be changed"],
+  ["اكتب السبب (3 أحرف على الأقل)", "Write the reason (at least 3 characters)"],
+  ["اختر: استرداد نقدي أو بنكي، أو رصيد لدى المورد", "Choose: refund by cash, by bank, or keep as a credit with the supplier"],
+  ["السطر غير موجود في هذه المشتريات", "A line is not on this purchase"],
+  ["اختر سطراً وكمية للإرجاع", "Choose a line and a quantity to return"],
+  ["لا يمكن تغيير المورد بعد استلام البضاعة (الفواتير باسمه)", "The supplier cannot change after goods were received (the bills are in its name)"],
+  ["لا يمكن إضافة أو حذف أسطر بعد استلام البضاعة — استخدم الإرجاع", "Lines cannot be added or removed after goods were received. Use Return instead."],
+  ["لا يمكن تغيير المورد: توجد دفعات أو فواتير على هذا الأمر", "The supplier cannot change: there are payments or bills on this order"],
 ];
 
 const PATTERNS = [
@@ -984,6 +993,11 @@ const PATTERNS = [
   { ar: "عدد الأسطر كبير جداً (الحد {n} أسطر)", en: "Too many lines (at most {n} lines)" },
   // ── fix-wo: stock write-off over the quantity on hand ──
   { ar: "لا يمكن شطب أكثر من الموجود ({n})", en: "You can't write off more than is on hand ({n})" },
+  // ── fix-ph: purchase history actions (lib/purchaseChanges.js) ──
+  { ar: "لا يمكن إخراج هذه الكمية: جزء منها بيع أو نُقل من الموقع. {list}", en: "This quantity cannot go out: some of it was already sold or moved from this location. {list}" },
+  { ar: "لا يمكن إرجاع أكثر من المستلم ناقص المرتجع ({name}: {n})", en: "You cannot return more than received minus already returned ({name}: {n})" },
+  { ar: "الكمية المستلمة لا تقل عن المرتجع ({name}: {n})", en: "The received quantity cannot be below what was already returned ({name}: {n})" },
+  { ar: "قيمة الأمر الجديدة أقل من الدفعات المقدمة ({n})", en: "The new order value is less than the prepayments ({n})" },
 ];
 
 /** Internal or mixed-language texts that stand for one of the messages above. */

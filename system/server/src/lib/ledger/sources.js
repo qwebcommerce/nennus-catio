@@ -471,7 +471,7 @@ SOURCES.EXPENSE = {
 SOURCES.SUPPLIER_BILL = {
   pending: () => [
     `SELECT 'SUPPLIER_BILL'::text, b.id, 'BILL'::text, b."createdAt" FROM "SupplierBill" b
-      WHERE b."organizationId" = $1 AND b.kind = 'GOODS' AND (b.reference IS NULL OR b.reference NOT LIKE 'GL:%') AND ${np("SUPPLIER_BILL", "b.id", "'BILL'")}`,
+      WHERE b."organizationId" = $1 AND b.kind = 'GOODS' AND (b.reference IS NULL OR b.reference NOT LIKE 'GL:%') AND b."purchaseChangeId" IS NULL AND ${np("SUPPLIER_BILL", "b.id", "'BILL'")}`,
   ],
   load: (tx, ids) => tx.supplierBill.findMany({ where: { id: { in: ids } }, select: { id: true, amount: true, createdAt: true, supplierId: true, purchaseOrderId: true, supplier: { select: { name: true } }, purchaseOrder: { select: { branchId: true } } } }),
   async build(item, b) {
@@ -832,6 +832,69 @@ SOURCES.DEPRECIATION = {
   },
 };
 
+// fix-ph: a change to a received purchase (lib/purchaseChanges.js): a return to the supplier, a
+// deletion (void) or an edit. Stock moves by the stock value change at the location; the supplier
+// side is the change's value at the purchase cost: less owed is Dr payables (credit, per bill it
+// reduced; the rest is a credit with the supplier) and Dr cash / bank (refund received); more owed is
+// Cr payables on the bill the edit raised. What the stock value and the purchase cost do not match by
+// (rounding, goods already sold) goes to inventory valuation differences.
+SOURCES.PURCHASE_CHANGE = {
+  pending: () => [
+    `SELECT 'PURCHASE_CHANGE'::text, c.id, 'POST'::text, c."createdAt" FROM "PurchaseChange" c
+      WHERE c."organizationId" = $1 AND ${np("PURCHASE_CHANGE", "c.id", "'POST'")}`,
+  ],
+  load: (tx, ids) =>
+    tx.purchaseChange.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true, kind: true, reason: true, value: true, stockValue: true, creditAmount: true, creditApplied: true, refundAmount: true, refundMethod: true,
+        createdAt: true, branchId: true, supplierId: true, purchaseOrderId: true, supplier: { select: { name: true } },
+        credits: { select: { billId: true, amount: true } }, bills: { select: { id: true, amount: true } },
+      },
+    }),
+  async build(item, c) {
+    const branchId = c.branchId;
+    const po = `PO:${c.purchaseOrderId}`;
+    const lines = [{ key: "INVENTORY", debit: d(c.stockValue), branchId, documentRef: po }];
+    let other = d(c.stockValue);
+    if (d(c.value) > 0) {
+      for (const b of c.bills) {
+        lines.push({ key: "AP", credit: d(b.amount), supplierId: c.supplierId, documentRef: `BILL:${b.id}` });
+        other -= d(b.amount);
+      }
+    } else {
+      for (const cr of c.credits) {
+        lines.push({ key: "AP", debit: d(cr.amount), supplierId: c.supplierId, documentRef: `BILL:${cr.billId}` });
+        other += d(cr.amount);
+      }
+      const kept = d(c.creditAmount) - d(c.creditApplied);
+      if (kept) {
+        lines.push({ key: "AP", debit: kept, supplierId: c.supplierId, documentRef: po, memo: "Supplier credit" });
+        other += kept;
+      }
+      if (d(c.refundAmount)) {
+        lines.push({ key: c.refundMethod === "CASH" ? "CASH" : "BANK", debit: d(c.refundAmount), memo: `Refund ${c.refundMethod}` });
+        other += d(c.refundAmount);
+      }
+    }
+    // Balance: what the stock value and the purchase cost differ by.
+    if (other) lines.push({ key: "INVENTORY_VALUATION", credit: other, branchId });
+    const ref = c.purchaseOrderId.slice(-6).toUpperCase();
+    const ar = c.kind === "RETURN" ? "مرتجع للمورد" : c.kind === "VOID" ? "حذف مشتريات" : "تعديل مشتريات";
+    const en = c.kind === "RETURN" ? "Return to supplier" : c.kind === "VOID" ? "Purchase deleted (reversal)" : "Purchase edited";
+    return [{
+      sourceType: "PURCHASE_CHANGE",
+      sourceId: c.id,
+      event: "POST",
+      eventDate: c.createdAt,
+      branchId,
+      description: `${ar} PO ${ref} ${c.supplier?.name || ""}`.trim(),
+      descriptionEn: `${en} PO ${ref} ${c.supplier?.name || ""}`.trim(),
+      lines,
+    }];
+  },
+};
+
 export const SOURCE_TYPES = Object.keys(SOURCES);
 
 /** Human labels of source types (screens show them; the client has its own translations). */
@@ -840,7 +903,7 @@ export const SOURCE_LABELS = {
   SO_PAYMENT: "Sales-order payment", SO_DELIVERY: "Sales-order delivery", EXPENSE: "Expense", SUPPLIER_BILL: "Supplier bill",
   FREIGHT_BILL: "Freight bill", SUPPLIER_PAYMENT: "Supplier payment", SUPPLIER_PREPAYMENT: "Supplier prepayment",
   PREPAY_APPLICATION: "Prepayment applied", VAN_RETURN: "Van return", DAMAGED_STOCK: "Damaged stock", CASH_SESSION: "Cash-up",
-  STOCK_TRANSFER: "Stock transfer", STOCK_MOVEMENT: "Stock adjustment", INVENTORY_VALUATION: "Stock valuation",
+  STOCK_TRANSFER: "Stock transfer", STOCK_MOVEMENT: "Stock adjustment", INVENTORY_VALUATION: "Stock valuation", PURCHASE_CHANGE: "Purchase return / change",
   MANUAL: "Manual journal", OPENING: "Opening balances", YEAR_CLOSE: "Year-end close", DEPRECIATION: "Depreciation",
 };
 

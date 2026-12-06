@@ -139,7 +139,7 @@ export async function checkProof(db, { orgId, userId, method, proofFileId }) {
     select: {
       id: true,
       uploadedByUserId: true,
-      _count: { select: { ledgerProofs: true, billProofs: true, supplierPaymentProofs: true, salesOrderPaymentProofs: true, prepaymentProofs: true, b2bReceiptProofs: true } },
+      _count: { select: { ledgerProofs: true, billProofs: true, supplierPaymentProofs: true, salesOrderPaymentProofs: true, prepaymentProofs: true, b2bReceiptProofs: true, purchaseChangeProofs: true } },
     },
   });
   if (!file) throw fail(400, "PROOF_NOT_FOUND", "ملف الإثبات غير موجود — ارفعه مرة أخرى", "The proof file was not found. Upload it again.");
@@ -164,16 +164,18 @@ export async function fileAccess(file) {
     const used = await prisma.stockAdjustment.count({ where: { photoFileId: file.id } });
     return used ? { rules: [["stockWriteOff", "view"]] } : { rules: [], unattached: true };
   }
-  const [ledger, bill, supplierPay, soPay, prepay, b2bReceipt] = await Promise.all([
+  const [ledger, bill, supplierPay, soPay, prepay, b2bReceipt, supplierRefund] = await Promise.all([
     prisma.customerAccountLedger.count({ where: { proofFileId: file.id } }),
     prisma.supplierBill.count({ where: { proofFileId: file.id } }),
     prisma.supplierPayment.count({ where: { proofFileId: file.id } }),
     prisma.salesOrderPayment.count({ where: { proofFileId: file.id } }),
     prisma.supplierPrepayment.count({ where: { proofFileId: file.id } }),
     prisma.b2bReceipt.count({ where: { proofFileId: file.id } }),
+    // fix-ph: proof of a supplier refund (return / deletion of a purchase)
+    prisma.purchaseChange.count({ where: { refundProofFileId: file.id } }),
   ]);
   const rules = [];
-  if (bill || supplierPay || prepay) rules.push(["purchasing", "view"]);
+  if (bill || supplierPay || prepay || supplierRefund) rules.push(["purchasing", "view"]);
   if (soPay) rules.push(["salesOrders", "view"]);
   if (ledger) rules.push(["finance", "view"]);
   // B2B cash receipt proofs: the B2B tab, or Finance (accounts).
