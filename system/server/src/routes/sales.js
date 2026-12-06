@@ -497,6 +497,16 @@ router.post("/checkout", async (req, res) => {
       if (amountDueNum > 0 && !custId) {
         throw new Error("يجب اختيار عميلاً للبيع بالآجل (المتبقي على الحساب)");
       }
+      // Part payment leaves a due on the customer's account: same credit rules as On account.
+      if (amountDueNum > 0) {
+        if (!custRow?.creditApproved) {
+          throw new Error("This customer is not approved to buy on credit");
+        }
+        const limit = custRow.creditLimit != null ? d(custRow.creditLimit) : null;
+        if (limit != null && d(custRow.accountBalance) + amountDueNum > limit) {
+          throw new Error("This sale would pass the customer's credit limit");
+        }
+      }
     }
 
     const needsCashDrawer = saleRequiresOpenCashSession(
