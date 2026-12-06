@@ -1,6 +1,8 @@
 import React from "react";
 import { useI18n } from "../../context/LanguageContext.jsx";
 import { companyName, useCompanyProfile } from "../../utils/companyProfile.js";
+// fix-rx: one content column for every receipt (company block, title, table, totals)
+import "./receiptColumn.css";
 
 /**
  * fix-co: the company block printed at the top of every receipt and document — small logo, name,

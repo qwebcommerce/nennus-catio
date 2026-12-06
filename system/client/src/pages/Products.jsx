@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { NumberInput } from "../components/NumberInput.jsx";
 import { useSearchParams as useTabParams } from "react-router-dom";
 import { PageTabs } from "../components/BizShared.jsx";
 import { PendingPayments, PendingStock } from "../components/PendingPanels.jsx";
@@ -1740,12 +1741,12 @@ function ProductsMain() {
                       {canSeeCosts ? (
                         <label style={fldSm}>
                           <span>{form.sellBy === "WEIGHT" ? t("pp.costPerKg") : t("pp.costPerPiece")}</span>
-                          <input style={inp} type="number" min={0} step="0.01" inputMode="decimal" disabled={!canEditCosts} value={variant.cost ?? ""} onChange={(e) => setVariant({ cost: e.target.value })} data-testid={`pp-variant-cost-${index}`} />
+                          <NumberInput style={inp} disabled={!canEditCosts} value={variant.cost ?? ""} onChange={(v) => setVariant({ cost: v })} data-testid={`pp-variant-cost-${index}`} />
                         </label>
                       ) : null}
                       <label style={fldSm}>
                         <span>{t("pp.sellingPrice")}</span>
-                        <input style={inp} type="number" min={0} step="0.01" value={variant.price} onChange={(e) => setVariant({ price: e.target.value })} data-testid={`pp-variant-price-${index}`} />
+                        <NumberInput style={inp} value={variant.price} onChange={(v) => setVariant({ price: v })} data-testid={`pp-variant-price-${index}`} />
                       </label>
                       {canSeeCosts ? (
                         <div className="pp-variant-cost">

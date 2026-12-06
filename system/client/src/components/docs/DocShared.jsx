@@ -4,6 +4,7 @@ import { useI18n } from "../../context/LanguageContext.jsx";
 import { formatDate, formatDateTime } from "../../utils/qatarDate.js";
 import { statusLabel } from "../../utils/statusLabels.js";
 import { printDocument } from "../../utils/printDocument.js";
+import { usePrintSettings } from "../../context/PrintSettingsContext.jsx";
 import { CompanyHeader } from "./CompanyHeader.jsx";
 
 /**
@@ -92,9 +93,23 @@ export function usePrintOnly() {
   return ref;
 }
 
-export function DocFrame({ docKey, onClose, tools = null, error = "", loading = false, paperClass = "", children }) {
+/**
+ * fix-rx: the paper classes of a document printed with the size set for `paper` in Settings → Print
+ * ("retail", "other"): on 80 / 58 mm thermal paper the document becomes a receipt column
+ * ("rg-doc--thermal print-paper--thermal80"); on A4 / A5 / Letter nothing changes ("").
+ */
+export function useDocPaper(paper) {
+  const { sizes, classFor } = usePrintSettings();
+  if (!paper || !/thermal/.test(sizes[paper] || "")) return "";
+  return `rg-doc--thermal ${classFor(paper)}`;
+}
+
+export function DocFrame({ docKey, onClose, tools = null, error = "", loading = false, paperClass = "", paper = null, children }) {
   const { t } = useI18n();
   const ref = usePrintOnly();
+  // fix-rx: receipts (sales-order receipt / delivery note, supplier voucher …) follow the paper size of `paper`.
+  const fromPaper = useDocPaper(paperClass ? null : paper);
+  const paperCls = paperClass ? ` rg-doc--thermal ${paperClass}` : fromPaper ? ` ${fromPaper}` : "";
   return (
     <section className="rg-doc-wrap" aria-label={docKey}>
       <div className="biz-actions rg-doc-tools">
@@ -105,7 +120,7 @@ export function DocFrame({ docKey, onClose, tools = null, error = "", loading = 
       {error ? <div role="alert" className="fd-alert">{error}</div> : null}
       {loading && !error ? <div className="card">{t("doc.loading")}</div> : null}
       {!loading && !error ? (
-        <div ref={ref} className={`print-invoice biz-print-doc rg-doc rg-doc-live${paperClass ? ` rg-doc--thermal ${paperClass}` : ""}`} data-doc={docKey}>
+        <div ref={ref} className={`print-invoice biz-print-doc rg-doc rg-doc-live${paperCls}`} data-doc={docKey}>
           {children}
         </div>
       ) : null}

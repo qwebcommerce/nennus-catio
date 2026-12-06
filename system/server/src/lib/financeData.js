@@ -258,7 +258,8 @@ export async function loadVanReturnActivity(orgId, { from, to }, { channel, bran
       orderBy: { receivedAt: "desc" },
     }),
     prisma.vanReturn.findMany({
-      where: { organizationId: orgId, paymentStatus: "PAID", paidAt: range, ...van },
+      // fix-rx: a deleted (voided) return's payment no longer counts
+      where: { organizationId: orgId, paymentStatus: "PAID", status: { not: "VOIDED" }, paidAt: range, ...van },
       select: { id: true, amountOwed: true, paidMethod: true },
     }),
     prisma.damagedStock.findMany({

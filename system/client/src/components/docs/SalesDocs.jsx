@@ -16,7 +16,7 @@ export function SoPaymentReceipt({ orderId, paymentId, onClose }) {
   const { data: r, error } = useDocData(`/api/documents/sales-orders/${orderId}/receipts/${paymentId}`);
   const p = r?.payment;
   return (
-    <DocFrame docKey="so-receipt" onClose={onClose} error={error} loading={!r}>
+    <DocFrame docKey="so-receipt" paper="other" onClose={onClose} error={error} loading={!r}>
       {r ? (
         <>
           <DocHeader title={t("doc.so.receipt")} reference={r.receiptNo} business={r.business} date={p.paidAt} />

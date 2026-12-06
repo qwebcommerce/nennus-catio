@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+import { NumberInput } from "./NumberInput.jsx";
 import { scanBeep, useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
 import { normalizeBarcode, sameCode } from "../utils/barcode.js";
 
@@ -317,13 +318,10 @@ export default function StockLineEditor({
                       <option key={u} value={u}>{unitLabel(u, { variant, t })}</option>
                     ))}
                   </select>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min={product?.sellBy === "WEIGHT" ? 0.001 : 1}
-                    step={product?.sellBy === "WEIGHT" ? 0.001 : 1}
+                  <NumberInput
+                    decimals={3}
                     value={line.quantity}
-                    onChange={(e) => update(line.key, { quantity: e.target.value })}
+                    onChange={(v) => update(line.key, { quantity: v })}
                     aria-label={t("invoice.colQty")}
                     className="vr-qty"
                     data-testid="line-qty"
@@ -343,7 +341,7 @@ export default function StockLineEditor({
                     </select>
                     {line.condition === "DAMAGED" ? (
                       <label className="vr-photo">
-                        <span>{line.photo ? t("vr.photoReady") : t("vr.photoNeeded")}</span>
+                        <span>{line.photo ? t("vr.photoReady") : line.photoUrl ? t("rx.vr.photoKept") : t("vr.photoNeeded")}</span>
                         <input
                           type="file"
                           accept="image/jpeg,image/png,image/webp"
@@ -360,7 +358,7 @@ export default function StockLineEditor({
                             }
                           }}
                         />
-                        {line.photo ? <img src={line.photo} alt="" className="vr-thumb" /> : null}
+                        {line.photo || line.photoUrl ? <img src={line.photo || line.photoUrl} alt="" className="vr-thumb" /> : null}
                       </label>
                     ) : null}
                   </div>

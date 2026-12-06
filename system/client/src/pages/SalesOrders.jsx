@@ -14,6 +14,7 @@ import { PendingPayments, PendingStock } from "../components/PendingPanels.jsx";
 import { ConfirmBadge } from "../components/PaymentConfirmShared.jsx";
 // fix-rg: payment + delivery status pair, receipts and delivery notes
 import { DocHeader, StatusFilters, StatusPair, statusQuery, usePrintOnly } from "../components/docs/DocShared.jsx";
+import { NumberInput, parseNumberInput } from "../components/NumberInput.jsx";
 import { SoDeliveryNote, SoPaymentReceipt } from "../components/docs/SalesDocs.jsx";
 import { printDocument } from "../utils/printDocument.js";
 
@@ -162,6 +163,8 @@ function OrderEditor({ order, onCancel, onSaved }) {
   const [products, setProducts] = useState([]);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  // fix-rx: field errors under each number field on submit ({ "price:0", "qty:0", discount, "inst:0" })
+  const [fieldErr, setFieldErr] = useState({});
   const [form, setForm] = useState(() => ({
     customerId: order?.customerId || "",
     branchId: order?.branchId || activeBranch || "",
@@ -199,6 +202,8 @@ function OrderEditor({ order, onCancel, onSaved }) {
     return v ? Number(v.price) : p ? Number(p.price) : 0;
   };
   const setLine = (i, patch) => setLines((prev) => prev.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  // fix-rx: list price shown until the field is changed; then exactly what is typed (empty included).
+  const priceText = (line) => (line.priceEdited || line.unitPrice !== "" ? line.unitPrice : productOf(line.productId) ? listPrice(line).toFixed(2) : "");
   const setInst = (i, patch) => setPlan((prev) => prev.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const qtyOf = (line) => {
     const p = productOf(line.productId);
@@ -211,7 +216,7 @@ function OrderEditor({ order, onCancel, onSaved }) {
     let subtotal = 0;
     for (const line of lines) {
       if (!line.productId || line.isFree) continue;
-      const price = line.unitPrice !== "" ? line.unitPrice : listPrice(line);
+      const price = line.priceEdited || line.unitPrice !== "" ? parseNumberInput(line.unitPrice).value || 0 : listPrice(line);
       subtotal += lineDirhams(price, qtyOf(line), productOf(line.productId)?.sellBy);
     }
     const discount = Math.min(Math.round(Number(form.discountAmount || 0) * 100) || 0, subtotal);
@@ -233,14 +238,40 @@ function OrderEditor({ order, onCancel, onSaved }) {
       setMsg(t("po.variantRequired"));
       return;
     }
+    // fix-rx: every number field is checked on submit; an emptied unit price is an error, never the list price
+    const errs = {};
+    lines.forEach((l, i) => {
+      if (!l.productId) return;
+      const weight = productOf(l.productId)?.sellBy === "WEIGHT";
+      const q = parseNumberInput(l.quantity, { decimals: weight ? 3 : 0, allowZero: false });
+      if (q.error) errs[`qty:${i}`] = q.error;
+      if (!l.isFree && (l.priceEdited || l.unitPrice !== "")) {
+        const pr = parseNumberInput(l.unitPrice);
+        if (pr.error) errs[`price:${i}`] = pr.error;
+      }
+    });
+    const disc = parseNumberInput(form.discountAmount, { required: false });
+    if (disc.error) errs.discount = disc.error;
+    plan.forEach((inst, i) => {
+      if (i === plan.length - 1) return;
+      const r = parseNumberInput(inst.value, { decimals: inst.mode === "percent" ? 3 : 2 });
+      if (r.error) errs[`inst:${i}`] = r.error;
+    });
+    setFieldErr(errs);
+    if (Object.keys(errs).length) {
+      const firstPrice = lines.findIndex((l, i) => errs[`price:${i}`]);
+      setMsg(firstPrice >= 0 && errs[`price:${firstPrice}`] === "rx.input.required" ? t("rx.unitPriceRequired", { name: name(productOf(lines[firstPrice].productId) || {}) }) : t("rx.fixFields"));
+      return;
+    }
     const body = {
       ...form,
+      discountAmount: disc.value == null ? "" : String(disc.value),
       paymentTermsDays: form.paymentTermsDays === "" ? null : Number(form.paymentTermsDays),
       lines: lines.filter((l) => l.productId).map((l) => ({
         productId: l.productId,
         variantId: l.variantId || null,
         quantity: qtyOf(l),
-        ...(l.unitPrice !== "" ? { unitPrice: l.unitPrice } : {}),
+        ...(!l.isFree && (l.priceEdited || l.unitPrice !== "") ? { unitPrice: String(parseNumberInput(l.unitPrice).value) } : {}),
         isFree: Boolean(l.isFree),
       })),
       plan: plan.map((i) => (i.mode === "percent" ? { percent: i.value, dueDate: i.dueDate } : { amount: i.value, dueDate: i.dueDate })),
@@ -309,7 +340,7 @@ function OrderEditor({ order, onCancel, onSaved }) {
             <div key={i} className="biz-line">
               <label>
                 <span>{t("po.product")}</span>
-                <select required value={line.productId} onChange={(e) => setLine(i, { productId: e.target.value, variantId: "", unitPrice: "" })}>
+                <select required value={line.productId} onChange={(e) => setLine(i, { productId: e.target.value, variantId: "", unitPrice: "", priceEdited: false })}>
                   <option value="">—</option>
                   {products.map((row) => <option key={row.id} value={row.id}>{name(row)}</option>)}
                 </select>
@@ -317,7 +348,7 @@ function OrderEditor({ order, onCancel, onSaved }) {
               {p?.variants?.length ? (
                 <label>
                   <span>{t("pos.variant")}</span>
-                  <select required value={line.variantId} onChange={(e) => setLine(i, { variantId: e.target.value, unitPrice: "" })}>
+                  <select required value={line.variantId} onChange={(e) => setLine(i, { variantId: e.target.value, unitPrice: "", priceEdited: false })}>
                     <option value="">—</option>
                     {p.variants.filter((v) => v.isActive !== false).map((v) => <option key={v.id} value={v.id}>{locale === "en" ? v.labelEn || v.label : v.label}</option>)}
                   </select>
@@ -325,18 +356,18 @@ function OrderEditor({ order, onCancel, onSaved }) {
               ) : null}
               <label>
                 <span>{t("po.quantity")}{p?.sellBy === "WEIGHT" ? ` (${t("so.kg")})` : ""}</span>
-                <input required type="number" min={p?.sellBy === "WEIGHT" ? "0.001" : "1"} step={p?.sellBy === "WEIGHT" ? "0.001" : "1"} value={line.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
+                <NumberInput aria-required="true" decimals={p?.sellBy === "WEIGHT" ? 3 : 0} value={line.quantity} onChange={(v) => setLine(i, { quantity: v })} error={fieldErr[`qty:${i}`]} />
               </label>
               <label>
                 <span>{t("so.unitPrice")}{p?.sellBy === "WEIGHT" ? ` (${t("pos.perKg")})` : ""}</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
+                <NumberInput
                   disabled={!canPrice || line.isFree}
-                  value={line.unitPrice !== "" ? line.unitPrice : p ? listPrice(line).toFixed(2) : ""}
-                  onChange={(e) => setLine(i, { unitPrice: e.target.value })}
+                  value={priceText(line)}
+                  onChange={(v) => setLine(i, { unitPrice: v, priceEdited: true })}
                   title={canPrice ? "" : t("so.priceManagersOnly")}
+                  data-testid={`so-unit-price-${i}`}
+                  error={fieldErr[`price:${i}`]}
+                  errorTestId={`so-unit-price-error-${i}`}
                 />
               </label>
               {canFree ? (
@@ -362,7 +393,7 @@ function OrderEditor({ order, onCancel, onSaved }) {
         <div className="biz-grid">
           <label>
             <span>{t("so.orderDiscount")}</span>
-            <input type="number" min="0" step="0.01" value={form.discountAmount} onChange={(e) => setForm({ ...form, discountAmount: e.target.value })} />
+            <NumberInput value={form.discountAmount} onChange={(v) => setForm({ ...form, discountAmount: v })} error={fieldErr.discount} />
           </label>
         </div>
         <div className="fd-totals">
@@ -386,7 +417,7 @@ function OrderEditor({ order, onCancel, onSaved }) {
             </label>
             <label>
               <span>{inst.mode === "percent" ? t("so.percent") : t("fd.amount")}</span>
-              <input type="number" min="0" step={inst.mode === "percent" ? "0.001" : "0.01"} value={inst.value} onChange={(e) => setInst(i, { value: e.target.value })} aria-label={`${t("so.installment", { n: i + 1 })} ${inst.mode === "percent" ? t("so.percent") : t("fd.amount")}`} />
+              <NumberInput decimals={inst.mode === "percent" ? 3 : 2} value={inst.value} onChange={(v) => setInst(i, { value: v })} aria-label={`${t("so.installment", { n: i + 1 })} ${inst.mode === "percent" ? t("so.percent") : t("fd.amount")}`} error={fieldErr[`inst:${i}`]} />
             </label>
             <label>
               <span>{t("so.dueDate")}</span>
@@ -669,7 +700,7 @@ function OrderDetail({ id, onBack, onEdit }) {
           <div className="biz-grid">
             <label>
               <span>{t("fd.amount")}</span>
-              <input type="number" required min="0.01" step="0.01" max={order.openToCollect ?? order.balance} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
+              <NumberInput required value={pay.amount} onChange={(v) => setPay({ ...pay, amount: v })} />
             </label>
             <label>
               <span>{t("so.method")}</span>
@@ -718,15 +749,12 @@ function OrderDetail({ id, onBack, onEdit }) {
           {order.lines.filter((l) => l.quantityPending > 0).map((l) => (
             <label key={l.id} className="biz-pay-row">
               <span style={{ flex: "1 1 180px" }}>{lineName(l)} ({t("so.pendingCol")} {qty(l, l.quantityPending)})</span>
-              <input
-                type="number"
-                min="0"
-                step={l.product?.sellBy === "WEIGHT" ? "0.001" : "1"}
-                max={l.product?.sellBy === "WEIGHT" ? l.quantityPending / 1000 : l.quantityPending}
+              <NumberInput
+                decimals={l.product?.sellBy === "WEIGHT" ? 3 : 0}
                 style={{ width: 110 }}
                 aria-label={`${t("so.deliverNow")} ${lineName(l)}`}
                 value={deliver[l.id] ?? (l.product?.sellBy === "WEIGHT" ? l.quantityPending / 1000 : l.quantityPending)}
-                onChange={(e) => setDeliver((prev) => ({ ...prev, [l.id]: e.target.value }))}
+                onChange={(v) => setDeliver((prev) => ({ ...prev, [l.id]: v }))}
               />
             </label>
           ))}

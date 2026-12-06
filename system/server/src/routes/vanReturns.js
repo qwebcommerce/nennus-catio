@@ -18,7 +18,7 @@ import {
   storageEnabled,
   uploadObject,
 } from "../lib/storage.js";
-import { requireVersion, versionedUpdate } from "../lib/recordVersion.js";
+import { assertVersion, requireVersion, versionedUpdate } from "../lib/recordVersion.js";
 import { qatarDayKey, qatarDayStart, qatarRange } from "../lib/qatarTime.js";
 
 /**
@@ -51,6 +51,7 @@ function vrError(errorAr, errorEn, status = 400, code) {
 }
 
 const NOT_FOUND = () => vrError("المرتجع غير موجود", "Van return not found", 404);
+const VOIDED_ERR = () => vrError("هذا المرتجع محذوف", "This return was deleted", 409, "VAN_RETURN_VOIDED");
 
 /**
  * Staff whose own location is a van only work with that van (record, see, pay).
@@ -155,9 +156,19 @@ function returnSummary(row) {
     receivedAt: row.receivedAt,
     broughtBackBy: row.broughtBackBy,
     receivedBy: row.receivedBy,
+    // fix-rx: edit / delete (void) with a reason
+    voidedAt: row.voidedAt || null,
+    voidedBy: row.voidedBy || null,
+    voidReason: row.voidReason || null,
+    voidedFromStatus: row.voidedFromStatus || null,
+    editedAt: row.editedAt || null,
+    editCount: row.editCount || 0,
+    createdByUserId: row.createdByUserId,
+    collectedByUserId: row.collectedByUserId,
     createdAt: row.createdAt,
-    lineCount: row._count?.lines ?? row.lines?.length ?? 0,
-    damagedCount: row.lines ? row.lines.filter((l) => l.condition === "DAMAGED").length : undefined,
+    // fix-rx: lines removed after receipt are kept at quantity 0 (their damaged stock is cancelled)
+    lineCount: row.lines ? row.lines.filter((l) => l.baseQty == null || l.baseQty > 0).length : row._count?.lines ?? 0,
+    damagedCount: row.lines ? row.lines.filter((l) => l.condition === "DAMAGED" && (l.baseQty == null || l.baseQty > 0)).length : undefined,
   };
 }
 
@@ -169,8 +180,9 @@ const SUMMARY_INCLUDE = {
   paidBy: PERSON,
   broughtBackBy: PERSON,
   receivedBy: PERSON,
+  voidedBy: PERSON,
   paymentProof: { select: { id: true, fileName: true, mime: true } },
-  lines: { select: { condition: true } },
+  lines: { select: { condition: true, baseQty: true } },
 };
 
 const DETAIL_INCLUDE = {
@@ -294,7 +306,7 @@ router.get("/vehicles/:id/dashboard", async (req, res) => {
       take: 200,
     }),
     prisma.damagedStock.findMany({
-      where: { organizationId: orgId, vanReturn: { OR: [{ vehicleId: vehicle.id }, ...(vanId ? [{ vanBranchId: vanId }] : [])] } },
+      where: { organizationId: orgId, status: { not: "VOIDED" }, vanReturn: { OR: [{ vehicleId: vehicle.id }, ...(vanId ? [{ vanBranchId: vanId }] : [])] } },
       include: DAMAGED_INCLUDE,
       orderBy: [{ createdAt: "desc" }],
       take: 100,
@@ -308,8 +320,10 @@ router.get("/vehicles/:id/dashboard", async (req, res) => {
       sellBy: r.variant.product.sellBy, quantity: r.quantity,
     })),
   ].sort((a, b) => String(a.nameEn).localeCompare(String(b.nameEn)));
-  const unpaid = returns.filter((r) => r.paymentStatus === "UNPAID" && r.amountOwed > 0);
-  const paid = returns.filter((r) => r.paymentStatus === "PAID");
+  // fix-rx: deleted (voided) returns are listed but owe / count nothing
+  const live = returns.filter((r) => r.status !== "VOIDED");
+  const unpaid = live.filter((r) => r.paymentStatus === "UNPAID" && r.amountOwed > 0);
+  const paid = live.filter((r) => r.paymentStatus === "PAID");
   const sumOwed = (list) => list.reduce((a, r) => a + r.amountOwed, 0);
   res.json({
     vehicle: { id: vehicle.id, name: vehicle.name, plate: vehicle.plate, isActive: vehicle.isActive, version: vehicle.version, branch: vehicle.branch },
@@ -327,6 +341,7 @@ router.get("/vehicles/:id/dashboard", async (req, res) => {
       inVan: returns.filter((r) => r.status === "IN_VAN").length,
       received: returns.filter((r) => r.status === "RECEIVED").length,
       all: returns.length,
+      voided: returns.length - live.length,
     },
     payments: {
       unpaidCount: unpaid.length,
@@ -375,9 +390,10 @@ function damagedOut(row) {
 /** Damaged stock (kept out of sale). ?status=HELD|WRITTEN_OFF|SOLD */
 router.get("/damaged", async (req, res) => {
   const own = await ownVan(req);
-  const status = ["HELD", "WRITTEN_OFF", "SOLD"].includes(String(req.query.status || "").toUpperCase()) ? String(req.query.status).toUpperCase() : null;
+  const status = ["HELD", "WRITTEN_OFF", "SOLD", "VOIDED"].includes(String(req.query.status || "").toUpperCase()) ? String(req.query.status).toUpperCase() : null;
   const rows = await prisma.damagedStock.findMany({
-    where: { organizationId: req.user.organizationId, ...(status ? { status } : {}), ...(own ? { vanReturn: { vanBranchId: own } } : {}) },
+    // fix-rx: cancelled damaged stock (deleted / changed return) only when asked for
+    where: { organizationId: req.user.organizationId, ...(status ? { status } : { status: { not: "VOIDED" } }), ...(own ? { vanReturn: { vanBranchId: own } } : {}) },
     include: DAMAGED_INCLUDE,
     orderBy: [{ createdAt: "desc" }],
     take: 500,
@@ -465,7 +481,8 @@ router.get("/photos/:id", async (req, res) => {
 router.get("/", async (req, res) => {
   const q = req.query;
   const extra = {};
-  if (["IN_VAN", "RECEIVED"].includes(String(q.status || "").toUpperCase())) extra.status = String(q.status).toUpperCase();
+  // fix-rx: VOIDED = deleted returns (kept in the history)
+  if (["IN_VAN", "RECEIVED", "VOIDED"].includes(String(q.status || "").toUpperCase())) extra.status = String(q.status).toUpperCase();
   if (["UNPAID", "PAID"].includes(String(q.paymentStatus || "").toUpperCase())) extra.paymentStatus = String(q.paymentStatus).toUpperCase();
   if (q.vanBranchId) extra.vanBranchId = String(q.vanBranchId);
   if (q.vehicleId) extra.vehicleId = String(q.vehicleId);
@@ -502,7 +519,7 @@ router.get("/:id", async (req, res) => {
   const row = await prisma.vanReturn.findFirst({ where: await scopedWhere(req, { id: String(req.params.id) }), include: DETAIL_INCLUDE });
   if (!row) throw NOT_FOUND();
   const withCost = await hasModule(req, "finance", "view");
-  res.json({ ...returnSummary(row), lines: row.lines.map((l) => lineOut(l, { withCost })) });
+  res.json({ ...returnSummary(row), lines: row.lines.filter((l) => l.baseQty > 0).map((l) => lineOut(l, { withCost })) });
 });
 
 // ------------------------------------------------------------------ record
@@ -686,6 +703,7 @@ router.post("/:id/pay", requireModule("returns", "refund"), async (req, res) => 
   const version = requireVersion(req);
   const row = await prisma.vanReturn.findFirst({ where: await scopedWhere(req, { id: String(req.params.id) }) });
   if (!row) throw NOT_FOUND();
+  if (row.status === "VOIDED") throw VOIDED_ERR();
   if (row.paymentStatus === "PAID") throw vrError("تم دفع هذا المرتجع من قبل", "This return was already paid", 409, "ALREADY_PAID");
   if (row.amountOwed <= 0) throw vrError("لا يوجد مبلغ مستحق للعميل", "Nothing is owed to the customer");
   const payment = paymentFields(req.body);
@@ -699,7 +717,8 @@ router.post("/:id/pay", requireModule("returns", "refund"), async (req, res) => 
       const cashSessionId = payment.method === "CASH" ? await openSessionFor(tx, row.vanBranchId) : null;
       const updated = await versionedUpdate(tx, "vanReturn", {
         id: row.id, version, where: { paymentStatus: "UNPAID" },
-        data: { paymentStatus: "PAID", paidMethod: payment.method, paidReference: payment.reference, paidByUserId: req.user.sub, paidAt: new Date(), cashSessionId },
+        // fix-rx: once a return was re-posted after an edit, every later change re-posts it (REV:n)
+        data: { paymentStatus: "PAID", paidMethod: payment.method, paidReference: payment.reference, paidByUserId: req.user.sub, paidAt: new Date(), cashSessionId, ...(row.glRevision > 0 ? { glRevision: { increment: 1 } } : {}) },
         include: DETAIL_INCLUDE,
       });
       await writeAudit({
@@ -713,7 +732,7 @@ router.post("/:id/pay", requireModule("returns", "refund"), async (req, res) => 
     if (storedProof.key) await removeObjects(VAN_RETURN_PROOFS_BUCKET, [storedProof.key]);
     throw e;
   }
-  res.json({ ...returnSummary(saved), lines: saved.lines.map((l) => lineOut(l)) });
+  res.json({ ...returnSummary(saved), lines: saved.lines.filter((l) => l.baseQty > 0).map((l) => lineOut(l)) });
 });
 
 // ------------------------------------------------------------------ receive
@@ -736,6 +755,7 @@ router.post("/:id/receive", requireModule("returns", "edit"), async (req, res) =
   if (!row) throw NOT_FOUND();
   await assertVanAllowed(req, row.vanBranchId);
   const vanBound = Boolean(await ownVan(req));
+  if (row.status === "VOIDED") throw VOIDED_ERR();
   if (row.status !== "IN_VAN") throw vrError("تم استلام هذا المرتجع من قبل", "This return was already received", 409, "ALREADY_RECEIVED");
   let branch;
   if (req.body?.branchId) {
@@ -751,7 +771,7 @@ router.post("/:id/receive", requireModule("returns", "edit"), async (req, res) =
     const saved = await prisma.$transaction(async (tx) => {
       const updated = await versionedUpdate(tx, "vanReturn", {
         id: row.id, version, where: { status: "IN_VAN" },
-        data: { status: "RECEIVED", receivedBranchId: branch.id, receivedAt: new Date(), broughtBackByUserId: broughtBack.id, receivedByUserId: req.user.sub },
+        data: { status: "RECEIVED", receivedBranchId: branch.id, receivedAt: new Date(), broughtBackByUserId: broughtBack.id, receivedByUserId: req.user.sub, ...(row.glRevision > 0 ? { glRevision: { increment: 1 } } : {}) },
       });
       // Lock the receiving balance rows in the shared fixed order (no deadlock with the till).
       const keys = new Map();
@@ -808,6 +828,432 @@ router.post("/:id/receive", requireModule("returns", "edit"), async (req, res) =
     if (isDeadlockError(e)) return res.status(409).json(BUSY_RETRY);
     throw e;
   }
+});
+
+// ------------------------------------------------------------------ fix-rx: edit / delete (void)
+
+const REASON_REQUIRED = () => vrError("اكتب السبب (3 أحرف على الأقل)", "Write the reason (at least 3 characters)", 400, "REASON_REQUIRED");
+
+function readReason(body) {
+  const reason = String(body?.reason ?? "").trim().slice(0, 500);
+  if (reason.length < 3) throw REASON_REQUIRED();
+  return reason;
+}
+
+/**
+ * Who may change or delete a return:
+ *  - still in the van (IN_VAN): returns → create; staff whose location is a van only their own
+ *    (recorded or collected by them) and only for their van;
+ *  - received at the warehouse: returns → delete ("change or delete after receipt": the owner, the
+ *    supervisor, or whoever the owner gives it to), never van staff;
+ *  - anything touching the money paid back: also returns → refund.
+ */
+async function assertCanChange(req, row, { money = false } = {}) {
+  if (row.status === "VOIDED") throw VOIDED_ERR();
+  const own = await ownVan(req);
+  if (own && own !== row.vanBranchId) throw vrError("هذا المرتجع لسيارة أخرى", "This return belongs to another van", 403, "FORBIDDEN");
+  if (row.status === "IN_VAN") {
+    if (!(await hasModule(req, "returns", "create"))) throw vrError("لا تملك صلاحية تعديل المرتجعات", "You do not have the right to change van returns", 403, "FORBIDDEN");
+    if (own && row.createdByUserId !== req.user.sub && row.collectedByUserId !== req.user.sub) {
+      throw vrError("يمكنك تعديل أو حذف مرتجعاتك فقط", "You can only change or delete your own returns", 403, "FORBIDDEN");
+    }
+  } else {
+    if (own) throw vrError("تم استلام هذا المرتجع في المستودع: يعدّله المكتب فقط", "This return was already received at the warehouse: only the office can change it now", 403, "FORBIDDEN");
+    if (!(await hasModule(req, "returns", "delete"))) {
+      throw vrError("تم استلام هذا المرتجع: تعديله أو حذفه يحتاج صلاحية «تعديل أو حذف مرتجع بعد استلامه»", "This return was already received: changing or deleting it needs the right “Change or delete a return after it was received”", 403, "FORBIDDEN");
+    }
+  }
+  if (money && !(await hasModule(req, "returns", "refund"))) {
+    throw vrError("تغيير الدفع للعميل يحتاج صلاحية «دفع المبلغ للعميل»", "Changing the payment to the customer needs the right “Pay the customer back”", 403, "FORBIDDEN");
+  }
+}
+
+/** Cash paid from a till session that is already cashed up cannot be changed or taken back. */
+async function assertCashNotClosed(db, row) {
+  if (row.paymentStatus !== "PAID" || row.paidMethod !== "CASH" || !row.cashSessionId) return;
+  const session = await db.cashSession.findUnique({ where: { id: row.cashSessionId }, select: { closedAt: true } });
+  if (session?.closedAt) {
+    throw vrError(
+      "دُفع هذا المبلغ نقداً من وردية صندوق أُغلقت (تم الجرد): لا يمكن تغيير الدفع أو المبلغ أو حذفه الآن",
+      "This money was paid in cash from a till session that is already closed (cashed up): the payment, the amount and the return can no longer be changed or deleted",
+      409,
+      "CASH_SESSION_CLOSED",
+    );
+  }
+}
+
+const RESOLVED_LINE = (name) =>
+  vrError(
+    `البضاعة التالفة «${name.ar}» شُطبت أو بيعت من قبل المالك: لا يمكن تغيير هذا البند`,
+    `The damaged goods “${name.en}” were already written off or sold by the owner: this line cannot be changed`,
+    409,
+    "DAMAGED_RESOLVED",
+  );
+
+function lineNamesOf(line) {
+  const p = line.product || {};
+  const v = line.variant;
+  const ar = `${p.name || ""}${v ? ` (${v.label || v.labelEn || ""})` : ""}`;
+  const en = `${p.nameEn || p.name || ""}${v ? ` (${v.labelEn || v.label || ""})` : ""}`;
+  return { ar, en };
+}
+
+const EDIT_INCLUDE = {
+  paymentProof: { select: { id: true, storagePath: true, fileName: true } },
+  lines: {
+    include: {
+      product: { select: { id: true, name: true, nameEn: true, sellBy: true, cost: true } },
+      variant: { select: { id: true, label: true, labelEn: true, cost: true } },
+      damagedStock: { select: { id: true, status: true } },
+    },
+    orderBy: { id: "asc" },
+  },
+};
+
+/** Takes stock back out of the receiving location; a friendly refusal when it was sold / moved since. */
+async function takeBack(tx, { req, row, branchId, line, qty, note, reason }) {
+  try {
+    return await moveStock(tx, { orgId: req.user.organizationId, userId: req.user.sub, productId: line.productId, variantId: line.variantId, branchId, delta: -qty, reason, note, vanReturnId: row.id });
+  } catch (e) {
+    if (e?.errorEn === "Not enough stock at this location") {
+      const n = lineNamesOf(line);
+      throw vrError(
+        `لا يكفي مخزون «${n.ar}» في موقع الاستلام لإرجاعه: بيع جزء منه أو نُقل. سجّل تعديل مخزون بدلاً من ذلك`,
+        `There is not enough “${n.en}” left at the receiving location to take it back: some of it was sold or moved since. Record a stock adjustment instead`,
+        409,
+        "STOCK_GONE",
+      );
+    }
+    throw e;
+  }
+}
+
+/**
+ * PATCH /api/van-returns/:id — change a return, with a reason. Body:
+ *   { version, reason, customerName?, customerPhone?, note?, amountOwed?,
+ *     lines?: [{ id?, productId, variantId?, unit, quantity, condition, photo? }]   (the full new list),
+ *     payment?: { method: NONE|CASH|BANK, reference?, proof? } }
+ * Still in the van: everything changes freely. Received: good-quantity changes move stock in / out of
+ * the receiving location (ledger), damaged lines update their held damaged stock, costs are taken
+ * from the receipt; written-off / sold damaged goods, stock already sold, and cash from a closed
+ * till session are refused with the reason. Journals are reversed and posted again (REV:n).
+ */
+router.patch("/:id", async (req, res) => {
+  const version = requireVersion(req);
+  const orgId = req.user.organizationId;
+  const body = req.body || {};
+  const reason = readReason(body);
+  const row = await prisma.vanReturn.findFirst({ where: { organizationId: orgId, id: String(req.params.id) }, include: EDIT_INCLUDE });
+  if (!row) throw NOT_FOUND();
+  const amountOwed = body.amountOwed === undefined ? row.amountOwed : String(body.amountOwed).trim() === "" ? 0 : requireDirhams(body.amountOwed, { allowZero: true }, "amount owed");
+  const payMethod = body.payment && body.payment.method ? String(body.payment.method).toUpperCase() : null;
+  if (payMethod && !["NONE", "CASH", "BANK"].includes(payMethod)) throw vrError("اختر طريقة الدفع: نقداً أو تحويل بنكي", "Choose how the customer was paid: cash or bank transfer");
+  const wasPaid = row.paymentStatus === "PAID";
+  const willPay = payMethod ? payMethod !== "NONE" : wasPaid;
+  const newMethod = payMethod && payMethod !== "NONE" ? payMethod : wasPaid && !payMethod ? row.paidMethod : null;
+  const payRef = body.payment && body.payment.reference !== undefined ? (String(body.payment.reference || "").trim().slice(0, 120) || null) : wasPaid ? row.paidReference : null;
+  const moneyChanged = amountOwed !== row.amountOwed || (payMethod != null && (payMethod === "NONE" ? wasPaid : !wasPaid || payMethod !== row.paidMethod || payRef !== row.paidReference)) || Boolean(body.payment?.proof);
+  await assertCanChange(req, row, { money: moneyChanged && (wasPaid || willPay) });
+  assertVersion(row, version);
+  if (moneyChanged && wasPaid) await assertCashNotClosed(prisma, row);
+  if (willPay && amountOwed <= 0) throw vrError("لا يوجد مبلغ مستحق للعميل: اجعل الدفع «غير مدفوع»", "Nothing is owed to the customer: set the payment to “not paid”", 400, "NOTHING_OWED");
+  const proof = body.payment?.proof ? await readProof(body.payment.proof) : null;
+  if (willPay && newMethod === "BANK" && !proof && !(row.paymentProof && wasPaid && row.paidMethod === "BANK")) {
+    throw vrError("أرفق إثبات التحويل البنكي (صورة أو PDF)", "Attach the bank transfer proof (an image or a PDF)", 400, "PROOF_REQUIRED");
+  }
+
+  // ---- new line list (optional)
+  let next = null;
+  if (body.lines !== undefined) {
+    const raw = Array.isArray(body.lines) ? body.lines : [];
+    const parsed = await readStockLines(prisma, orgId, raw, {
+      mergeKey: () => null,
+      extra: (r) => ({ id: r?.id ? String(r.id) : null, condition: String(r?.condition || "").toUpperCase(), photoRaw: r?.photo || null }),
+    });
+    const byId = new Map(row.lines.map((l) => [l.id, l]));
+    const seen = new Set();
+    for (const line of parsed) {
+      if (!["GOOD", "DAMAGED"].includes(line.condition)) throw vrError(`اختر الحالة (سليم أو تالف): ${line.names.ar}`, `Choose the condition (good or damaged): ${line.names.en}`);
+      if (line.product.takesStock === false) throw vrError(`هذا المنتج لا يُحفظ في المخزون: ${line.names.ar}`, `This product does not keep stock: ${line.names.en}`);
+      const old = line.id ? byId.get(line.id) : null;
+      // A line keeps its id only for the same product / variant; anything else is a new line.
+      line.old = old && old.productId === line.productId && (old.variantId || null) === (line.variantId || null) && !seen.has(old.id) ? old : null;
+      if (line.old) seen.add(line.old.id);
+      line.photo = line.photoRaw ? await readPhoto(line.photoRaw) : null;
+      if (line.condition === "DAMAGED" && !line.photo && !line.old?.photoId) {
+        throw vrError(`البند التالف يحتاج صورة: ${line.names.ar}`, `A damaged line needs a photo: ${line.names.en}`, 400, "PHOTO_REQUIRED");
+      }
+    }
+    next = { lines: parsed, removed: row.lines.filter((l) => l.baseQty > 0 && !seen.has(l.id)) };
+  }
+
+  const received = row.status === "RECEIVED";
+  // Lines whose damaged goods the owner already dealt with cannot change.
+  if (next && received) {
+    for (const l of next.removed) if (l.damagedStock && l.damagedStock.status !== "HELD" && l.damagedStock.status !== "VOIDED") throw RESOLVED_LINE(lineNamesOf(l));
+    for (const line of next.lines) {
+      const o = line.old;
+      if (!o?.damagedStock || ["HELD", "VOIDED"].includes(o.damagedStock.status)) continue;
+      if (o.baseQty !== line.baseQty || o.condition !== line.condition) throw RESOLVED_LINE(lineNamesOf(o));
+    }
+  }
+
+  const customerName = body.customerName !== undefined ? String(body.customerName || "").trim().slice(0, 160) || null : row.customerName;
+  const customerPhone = body.customerPhone !== undefined ? String(body.customerPhone || "").trim().slice(0, 40) || null : row.customerPhone;
+  if (!row.customerId && !customerName && !customerPhone) throw vrError("اختر العميل أو اكتب اسمه أو هاتفه", "Choose the customer or type a name or phone");
+  const note = body.note !== undefined ? (String(body.note || "").trim().slice(0, 500) || null) : row.note;
+
+  const before = {
+    amountOwed: fmt(row.amountOwed), customerName: row.customerName, customerPhone: row.customerPhone, note: row.note,
+    payment: wasPaid ? { method: row.paidMethod, reference: row.paidReference } : null,
+    lines: row.lines.filter((l) => l.baseQty > 0).map((l) => ({ id: l.id, productId: l.productId, variantId: l.variantId, unit: l.unit, enteredQty: Number(l.enteredQty), baseQty: l.baseQty, condition: l.condition })),
+  };
+  const linesChanged = Boolean(next) && (next.removed.length > 0 || next.lines.some((l) => !l.old || l.old.baseQty !== l.baseQty || l.old.condition !== l.condition || l.old.unit !== l.unit || Boolean(l.photo)));
+  const otherChanged = customerName !== row.customerName || customerPhone !== row.customerPhone || note !== row.note;
+  if (!linesChanged && !moneyChanged && !otherChanged) throw vrError("لا يوجد تغيير للحفظ", "Nothing was changed", 400, "NO_CHANGE");
+
+  const written = [];
+  let oldProofKey = null;
+  try {
+    // Photos and the proof are stored before the transaction (removed again if it fails).
+    if (next && storageEnabled()) {
+      for (const line of next.lines) {
+        if (!line.photo) continue;
+        const key = objectKey(orgId, "webp");
+        await uploadObject(VAN_RETURN_PHOTOS_BUCKET, key, line.photo.buffer, "image/webp");
+        written.push(["photo", key]);
+        line.photo.storagePath = key;
+      }
+    }
+    const storedProof = await storeProof(orgId, proof);
+    if (storedProof.key) written.push(["proof", storedProof.key]);
+
+    const moved = [];
+    await prisma.$transaction(async (tx) => {
+      const branchId = row.receivedBranchId;
+      if (next) {
+        // Received: lock the receiving balance rows in the shared order first (no deadlock with the till).
+        const costOf = new Map();
+        if (received) {
+          const keys = new Map();
+          for (const line of [...next.lines, ...next.removed]) keys.set(stockRowKey({ productId: line.productId, variantId: line.variantId, branchId }), { productId: line.productId, variantId: line.variantId, branchId });
+          for (const key of [...keys.keys()].sort()) costOf.set(key, await lockStockRow(tx, keys.get(key)));
+        }
+        // Cost of a line: the cost taken at receipt; a new line the location's unit cost, else the
+        // variant's then the product's purchase price (as at receipt).
+        const costAt = async (line) => {
+          if (line.old?.unitCost != null) return line.old.unitCost;
+          const lockedRow = costOf.get(stockRowKey({ productId: line.productId, variantId: line.variantId, branchId }));
+          if (lockedRow?.unitCost != null) return Number(lockedRow.unitCost);
+          if (line.variantId) {
+            const v = await tx.productVariant.findUnique({ where: { id: line.variantId }, select: { cost: true } });
+            if (v?.cost != null) return Number(v.cost);
+          }
+          return line.product.cost != null ? Number(line.product.cost) : null;
+        };
+        const photoFor = async (line) => {
+          if (!line.photo) return line.old?.photoId || null;
+          const ph = await tx.vanReturnPhoto.create({
+            data: {
+              organizationId: orgId, vanReturnId: row.id, mime: "image/webp", size: line.photo.buffer.length, width: line.photo.width, height: line.photo.height,
+              ...(line.photo.storagePath ? { storagePath: line.photo.storagePath } : { content: line.photo.buffer }),
+            },
+          });
+          return ph.id;
+        };
+        const note2 = `Van return ${row.reference} changed: ${reason}`.slice(0, 500);
+        /** Stock and damaged stock for one line going from (oldGood, oldDamaged) to the new state. */
+        const settle = async (line, { qty, condition, unitCost, costAmount, photoId, lineId, old }) => {
+          if (!received) return;
+          const goodOld = old && old.condition === "GOOD" ? old.baseQty : 0;
+          const goodNew = condition === "GOOD" ? qty : 0;
+          const delta = goodNew - goodOld;
+          if (delta > 0) {
+            const r = await moveStock(tx, { orgId, userId: req.user.sub, productId: line.productId, variantId: line.variantId, branchId, delta, reason: "RETURN", note: note2, vanReturnId: row.id, receiptUnitCost: unitCost });
+            moved.push({ lineId, delta, before: r.before, after: r.after });
+          } else if (delta < 0) {
+            const r = await takeBack(tx, { req, row, branchId, line: old || line, qty: -delta, note: note2, reason: "CANCEL" });
+            moved.push({ lineId, delta, before: r.before, after: r.after });
+          }
+          const ds = old?.damagedStock || null;
+          if (condition === "DAMAGED" && qty > 0) {
+            if (ds) await tx.damagedStock.update({ where: { id: ds.id }, data: { status: "HELD", quantity: qty, unitCost, costAmount, photoId } });
+            else {
+              await tx.damagedStock.create({
+                data: { organizationId: orgId, vanReturnId: row.id, vanReturnLineId: lineId, branchId, productId: line.productId, variantId: line.variantId || null, quantity: qty, unitCost, costAmount, photoId },
+              });
+            }
+          } else if (ds && ds.status === "HELD") {
+            await tx.damagedStock.update({ where: { id: ds.id }, data: { status: "VOIDED", resolveNote: note2 } });
+          }
+        };
+        for (const old of next.removed) {
+          if (received) {
+            // Kept at quantity 0 after receipt: its damaged stock and movements point to it.
+            await settle(old, { qty: 0, condition: old.condition, unitCost: old.unitCost, costAmount: 0, photoId: old.photoId, lineId: old.id, old });
+            await tx.vanReturnLine.update({ where: { id: old.id }, data: { enteredQty: 0, baseQty: 0, costAmount: 0 } });
+          } else {
+            await tx.vanReturnLine.delete({ where: { id: old.id } });
+          }
+        }
+        for (const line of next.lines) {
+          const photoId = line.condition === "DAMAGED" ? await photoFor(line) : line.old?.photoId || null;
+          const unitCost = received ? await costAt(line) : null;
+          const costAmount = received ? (unitCost != null ? lineAmount(unitCost, line.baseQty, line.product.sellBy) : 0) : null;
+          const data = { unit: line.unit, enteredQty: line.enteredQty, piecesPerCarton: line.piecesPerCarton, baseQty: line.baseQty, condition: line.condition, photoId, ...(received ? { unitCost, costAmount } : {}) };
+          let lineId;
+          if (line.old) {
+            await tx.vanReturnLine.update({ where: { id: line.old.id }, data });
+            lineId = line.old.id;
+          } else {
+            const created = await tx.vanReturnLine.create({ data: { vanReturnId: row.id, productId: line.productId, variantId: line.variantId, ...data } });
+            lineId = created.id;
+          }
+          await settle(line, { qty: line.baseQty, condition: line.condition, unitCost, costAmount, photoId, lineId, old: line.old });
+        }
+      }
+
+      // ---- money
+      const pay = {};
+      if (payMethod === "NONE" && wasPaid) {
+        Object.assign(pay, { paymentStatus: "UNPAID", paidMethod: null, paidReference: null, paidByUserId: null, paidAt: null, cashSessionId: null });
+      } else if (willPay) {
+        const cashSessionId = newMethod === "CASH" ? (wasPaid && row.paidMethod === "CASH" ? row.cashSessionId : await openSessionFor(tx, row.vanBranchId)) : null;
+        Object.assign(pay, {
+          paymentStatus: "PAID", paidMethod: newMethod, paidReference: payRef, cashSessionId,
+          ...(wasPaid ? {} : { paidByUserId: req.user.sub, paidAt: new Date() }),
+        });
+      }
+      if (storedProof.data) {
+        if (row.paymentProof) {
+          oldProofKey = row.paymentProof.storagePath || null;
+          await tx.vanReturnPaymentProof.update({ where: { id: row.paymentProof.id }, data: { fileName: storedProof.data.fileName, mime: storedProof.data.mime, size: storedProof.data.size, content: storedProof.data.content || null, storagePath: storedProof.data.storagePath || null, createdAt: new Date() } });
+        } else await tx.vanReturnPaymentProof.create({ data: { ...storedProof.data, vanReturnId: row.id } });
+      }
+      // Posted figures changed → reverse the journals and post the return again (REV:n).
+      const posted = received || wasPaid || willPay;
+      const glBump = posted && (linesChanged || moneyChanged);
+      await versionedUpdate(tx, "vanReturn", {
+        id: row.id, version, where: { status: row.status },
+        data: {
+          amountOwed, customerName, customerPhone, note, ...pay,
+          editedAt: new Date(), editCount: { increment: 1 },
+          ...(glBump ? { glRevision: { increment: 1 } } : {}),
+        },
+      });
+      const after = await tx.vanReturn.findUnique({ where: { id: row.id }, include: { lines: { orderBy: { id: "asc" } } } });
+      await writeAudit({
+        userId: req.user.sub, action: "VAN_RETURN_EDIT", entityType: "VanReturn", entityId: row.id, branchId: received ? row.receivedBranchId : row.vanBranchId,
+        summary: `Van return ${row.reference} changed (${row.status}): ${reason}`.slice(0, 500),
+        meta: {
+          reason, status: row.status,
+          before,
+          after: {
+            amountOwed: fmt(after.amountOwed), customerName: after.customerName, customerPhone: after.customerPhone, note: after.note,
+            payment: after.paymentStatus === "PAID" ? { method: after.paidMethod, reference: after.paidReference, cashSessionId: after.cashSessionId } : null,
+            lines: after.lines.filter((l) => l.baseQty > 0).map((l) => ({ id: l.id, productId: l.productId, variantId: l.variantId, unit: l.unit, enteredQty: Number(l.enteredQty), baseQty: l.baseQty, condition: l.condition, costAmount: l.costAmount == null ? null : fmt(l.costAmount) })),
+          },
+          stock: moved,
+          proof: storedProof.data ? { fileName: storedProof.data.fileName, mime: storedProof.data.mime, replaced: Boolean(row.paymentProof) } : null,
+          glRevision: glBump ? row.glRevision + 1 : row.glRevision,
+        },
+      }, tx);
+    }, { maxWait: 10000, timeout: 30000 });
+    if (oldProofKey) await removeObjects(VAN_RETURN_PROOFS_BUCKET, [oldProofKey]);
+  } catch (e) {
+    await removeObjects(VAN_RETURN_PHOTOS_BUCKET, written.filter((k) => k[0] === "photo").map((k) => k[1]));
+    await removeObjects(VAN_RETURN_PROOFS_BUCKET, written.filter((k) => k[0] === "proof").map((k) => k[1]));
+    if (isDeadlockError(e)) return res.status(409).json(BUSY_RETRY);
+    throw e;
+  }
+  const full = await prisma.vanReturn.findUnique({ where: { id: row.id }, include: DETAIL_INCLUDE });
+  const withCost = await hasModule(req, "finance", "view");
+  res.json({ ...returnSummary(full), lines: full.lines.filter((l) => l.baseQty > 0).map((l) => lineOut(l, { withCost })) });
+});
+
+/**
+ * POST /api/van-returns/:id/void { version, reason } — delete a return. Never a hard delete: the
+ * return stays in the history as "Deleted" (status VOIDED) with who, when and why. Received good
+ * lines are taken back out of the receiving location (ledger, CANCEL), held damaged stock is
+ * cancelled, the money paid back no longer counts (cash-up and Finance), the payment proof stays
+ * attached as evidence, and the journals are reversed (event VOID).
+ */
+router.post("/:id/void", async (req, res) => {
+  const version = requireVersion(req);
+  const orgId = req.user.organizationId;
+  const reason = readReason(req.body);
+  const row = await prisma.vanReturn.findFirst({ where: { organizationId: orgId, id: String(req.params.id) }, include: EDIT_INCLUDE });
+  if (!row) throw NOT_FOUND();
+  const paid = row.paymentStatus === "PAID";
+  await assertCanChange(req, row, { money: paid });
+  assertVersion(row, version);
+  if (paid) await assertCashNotClosed(prisma, row);
+  const received = row.status === "RECEIVED";
+  if (received) {
+    for (const l of row.lines) if (l.baseQty > 0 && l.damagedStock && !["HELD", "VOIDED"].includes(l.damagedStock.status)) throw RESOLVED_LINE(lineNamesOf(l));
+  }
+  try {
+    const moved = [];
+    await prisma.$transaction(async (tx) => {
+      const note = `Van return ${row.reference} deleted: ${reason}`.slice(0, 500);
+      if (received) {
+        const goods = row.lines.filter((l) => l.condition === "GOOD" && l.baseQty > 0);
+        const keys = [...new Set(goods.map((l) => stockRowKey({ productId: l.productId, variantId: l.variantId, branchId: row.receivedBranchId })))].sort();
+        const byKey = new Map(goods.map((l) => [stockRowKey({ productId: l.productId, variantId: l.variantId, branchId: row.receivedBranchId }), l]));
+        for (const key of keys) {
+          const l = byKey.get(key);
+          await lockStockRow(tx, { productId: l.productId, variantId: l.variantId, branchId: row.receivedBranchId });
+        }
+        for (const l of goods) {
+          const r = await takeBack(tx, { req, row, branchId: row.receivedBranchId, line: l, qty: l.baseQty, note, reason: "CANCEL" });
+          moved.push({ lineId: l.id, delta: -l.baseQty, before: r.before, after: r.after });
+        }
+        for (const l of row.lines) {
+          if (l.damagedStock?.status === "HELD") await tx.damagedStock.update({ where: { id: l.damagedStock.id }, data: { status: "VOIDED", resolveNote: note } });
+        }
+      }
+      await versionedUpdate(tx, "vanReturn", {
+        id: row.id, version, where: { status: row.status },
+        data: { status: "VOIDED", voidedAt: new Date(), voidedByUserId: req.user.sub, voidReason: reason, voidedFromStatus: row.status },
+      });
+      await writeAudit({
+        userId: req.user.sub, action: "VAN_RETURN_VOID", entityType: "VanReturn", entityId: row.id, branchId: received ? row.receivedBranchId : row.vanBranchId,
+        summary: `Van return ${row.reference} deleted (${row.status}${paid ? `, paid ${row.paidMethod} ${fmt(row.amountOwed)}` : ""}): ${reason}`.slice(0, 500),
+        meta: {
+          reason, fromStatus: row.status, amountOwed: fmt(row.amountOwed),
+          payment: paid ? { method: row.paidMethod, reference: row.paidReference, cashSessionId: row.cashSessionId, proof: row.paymentProof?.fileName || null } : null,
+          stock: moved,
+          damagedCancelled: row.lines.filter((l) => l.damagedStock?.status === "HELD").map((l) => l.damagedStock.id),
+        },
+      }, tx);
+    }, { maxWait: 10000, timeout: 30000 });
+  } catch (e) {
+    if (isDeadlockError(e)) return res.status(409).json(BUSY_RETRY);
+    throw e;
+  }
+  const full = await prisma.vanReturn.findUnique({ where: { id: row.id }, include: DETAIL_INCLUDE });
+  res.json({ ...returnSummary(full), lines: full.lines.filter((l) => l.baseQty > 0).map((l) => lineOut(l)) });
+});
+
+/** GET /api/van-returns/:id/history — the changes of one return (audit: created, changed, paid, received, deleted). */
+router.get("/:id/history", async (req, res) => {
+  const row = await prisma.vanReturn.findFirst({ where: await scopedWhere(req, { id: String(req.params.id) }), select: { id: true } });
+  if (!row) throw NOT_FOUND();
+  const rows = await prisma.auditLog.findMany({
+    where: { entityType: "VanReturn", entityId: row.id, action: { in: ["VAN_RETURN_CREATE", "VAN_RETURN_EDIT", "VAN_RETURN_PAY", "VAN_RETURN_RECEIVE", "VAN_RETURN_VOID"] } },
+    orderBy: { createdAt: "asc" },
+    take: 200,
+    select: { id: true, action: true, createdAt: true, meta: true, user: { select: { id: true, name: true, nameEn: true } } },
+  });
+  const reasonOf = (meta) => {
+    try {
+      const m = typeof meta === "string" ? JSON.parse(meta) : meta;
+      return m?.reason || null;
+    } catch {
+      return null;
+    }
+  };
+  res.json(rows.map((a) => ({ id: a.id, action: a.action, at: a.createdAt, by: a.user, reason: reasonOf(a.meta) })));
 });
 
 export default router;
