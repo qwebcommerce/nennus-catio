@@ -1,0 +1,6 @@
+/* fix-rx: shared money / quantity field (components/NumberInput.jsx) */
+.num-input { font-variant-numeric: tabular-nums; }
+html[dir="rtl"] .num-input { text-align: right; }
+.num-input--bad,
+input.num-input--bad { border-color: var(--danger, #b42318) !important; outline-color: var(--danger, #b42318); }
+.num-input__error { display: block; color: var(--danger, #b42318); font-size: 12px; font-weight: 600; margin-top: 2px; }

@@ -9,6 +9,8 @@ import { formatDate, formatDateTime, qatarYmd } from "../utils/qatarDate.js";
 import StockLineEditor, { baseQuantity, productName, readProofFile, unitLabel, variantName } from "../components/StockLineEditor.jsx";
 import { personName } from "./Transfer.jsx";
 import { SimpleReceipt } from "../components/docs/SimpleReceipt.jsx";
+import { NumberInput, parseNumberInput } from "../components/NumberInput.jsx";
+import { VanReturnDeleteDialog, VanReturnEditForm, VanReturnHistory, VanReturnVoidInfo, vanReturnRights } from "../components/VanReturnEdit.jsx";
 
 function qtyText(qty, sellBy, t) {
   if (sellBy === "WEIGHT") return `${(Number(qty) / 1000).toFixed(3).replace(/\.?0+$/, "") || 0} ${t("stockUnit.kg")}`;
@@ -64,6 +66,7 @@ export function VanReturnForm({ van, vehicle, options, onSaved, onCancel }) {
   }, [vanDriverId, pickedCollector]);
   const [date, setDate] = useState(qatarYmd());
   const [amountOwed, setAmountOwed] = useState("0");
+  const [amountErr, setAmountErr] = useState("");
   const [note, setNote] = useState("");
   const [payNow, setPayNow] = useState("");
   const [payRef, setPayRef] = useState("");
@@ -104,6 +107,10 @@ export function VanReturnForm({ van, vehicle, options, onSaved, onCancel }) {
       });
     }
     if (!out.length) return setError(t("returns.needLines"));
+    // fix-rx: amount checked on save (empty = nothing owed)
+    const owed = parseNumberInput(amountOwed, { required: false });
+    setAmountErr(owed.error || "");
+    if (owed.error) return setError(t("rx.fixFields"));
     if (!customerId && !customerName.trim() && !customerPhone.trim()) return setError(t("vr.needCustomer"));
     if (payNow === "BANK" && !payProof) return setError(t("vr.proofMissing"));
     setBusy(true);
@@ -118,7 +125,7 @@ export function VanReturnForm({ van, vehicle, options, onSaved, onCancel }) {
           customerPhone: customerPhone.trim() || undefined,
           collectedByUserId: collectedBy || undefined,
           collectedAt: date,
-          amountOwed: amountOwed || "0",
+          amountOwed: owed.value == null ? "0" : String(owed.value),
           note,
           lines: out,
           ...(payNow ? { payment: { method: payNow, reference: payRef, ...(payProof ? { proof: payProof } : {}) } } : {}),
@@ -182,7 +189,7 @@ export function VanReturnForm({ van, vehicle, options, onSaved, onCancel }) {
       <div className="vr-grid">
         <label className="vr-field">
           <span>{t("vr.amountOwed")}</span>
-          <input type="number" inputMode="decimal" min="0" step="0.01" value={amountOwed} onChange={(e) => setAmountOwed(e.target.value)} data-testid="amount-owed" />
+          <NumberInput value={amountOwed} onChange={setAmountOwed} decimals={2} error={amountErr} data-testid="amount-owed" />
         </label>
         <label className="vr-field">
           <span>{t("vr.paidNow")}</span>
@@ -215,7 +222,11 @@ export function VanReturnForm({ van, vehicle, options, onSaved, onCancel }) {
 /** One return: lines, payment and the receive / mark-paid actions. */
 export function ReturnCard({ row, options, onChanged, setError, driverMode = false }) {
   const { t, locale } = useI18n();
-  const { canModule } = useAuth();
+  const { canModule, user } = useAuth();
+  // fix-rx: edit / delete with a reason (who may: see vanReturnRights)
+  const rights = vanReturnRights(row, { user, canModule, ownVanId: options.ownVanId || null });
+  const [deleting, setDeleting] = useState(false);
+  const voided = row.status === "VOIDED";
   // fix-rd: on the driver dashboard, returns still in the van show their lines and photos at once.
   const [open, setOpen] = useState(driverMode && row.status === "IN_VAN");
   const [detail, setDetail] = useState(null);
@@ -258,13 +269,14 @@ export function ReturnCard({ row, options, onChanged, setError, driverMode = fal
   };
 
   return (
-    <li className="card vr-item" data-testid="return-row" data-ref={row.reference}>
+    <li className={`card vr-item${voided ? " vr-item--voided" : ""}`} data-testid="return-row" data-ref={row.reference} data-status={row.status}>
       <button type="button" className="vr-item__head vr-linkbtn" onClick={() => setOpen(!open)} aria-expanded={open}>
         <strong>{row.reference}</strong>
         <span>{formatDate(row.collectedAt, locale)}</span>
       </button>
       <div className="vr-badges">
-        <span className={`vr-badge vr-badge--${row.status === "IN_VAN" ? "warn" : "ok"}`} data-testid="return-status">{t(`vr.status.${row.status}`)}</span>
+        <span className={`vr-badge vr-badge--${row.status === "IN_VAN" ? "warn" : voided ? "bad" : "ok"}`} data-testid="return-status">{t(`vr.status.${row.status}`)}</span>
+        {row.editCount ? <span className="vr-badge" data-testid="return-edited">{t("rx.vr.edited", { n: row.editCount })}</span> : null}
         {Number(row.amountOwed) > 0 ? (
           <span className={`vr-badge vr-badge--${row.paymentStatus === "PAID" ? "ok" : "warn"}`} data-testid="pay-status">
             {row.paymentStatus === "PAID" ? `${t("vr.paid")} · ${t(`vr.method.${row.paidMethod}`)}` : t("vr.unpaid")}
@@ -277,7 +289,7 @@ export function ReturnCard({ row, options, onChanged, setError, driverMode = fal
         <div><dt>{t("vr.amountOwed")}</dt><dd>{money(row.amountOwed, t)}</dd></div>
         <div><dt>{t("vr.collectedBy")}</dt><dd>{personName(row.collectedBy, locale)}</dd></div>
         <div><dt>{t("transfer.items")}</dt><dd>{row.lineCount}</dd></div>
-        {row.status === "RECEIVED" ? (
+        {row.receivedAt ? (
           <>
             <div><dt>{t("vr.receivedAt")}</dt><dd>{branchDisplayName(row.receivedBranch, locale)} · {formatDateTime(row.receivedAt, locale)}</dd></div>
             <div><dt>{t("vr.broughtBackBy")}</dt><dd>{personName(row.broughtBackBy, locale)}</dd></div>
@@ -291,6 +303,7 @@ export function ReturnCard({ row, options, onChanged, setError, driverMode = fal
           <div><dt>{t("vr.proof")}</dt><dd><a href={row.proofUrl} target="_blank" rel="noreferrer" data-testid="proof-link">{row.proofName || t("vr.proof")}</a></dd></div>
         ) : null}
       </dl>
+      <VanReturnVoidInfo row={row} />
       {printing && detail ? (
         <SimpleReceipt
           docKey="van-return-note"
@@ -315,13 +328,31 @@ export function ReturnCard({ row, options, onChanged, setError, driverMode = fal
       ) : null}
       <div className="vr-actions">
         <button type="button" className="btn-touch vr-btn vr-btn--ghost" data-testid="return-print" onClick={async () => { if (!detail) await loadDetail(); setPrinting(true); }}>{t("co.print")}</button>
+        {rights.change ? (
+          <button type="button" className="btn-touch vr-btn" data-testid="return-edit" onClick={async () => { if (mode === "edit") return setMode(""); await loadDetail(); setMode("edit"); }}>{t("rx.vr.edit")}</button>
+        ) : null}
+        {rights.change ? (
+          <button type="button" className="btn-touch vr-btn vr-btn--ghost vr-btn--danger" data-testid="return-delete" onClick={() => setDeleting(true)}>{t("rx.vr.delete")}</button>
+        ) : null}
         {row.status === "IN_VAN" && canReceive ? (
           <button type="button" className="btn-touch vr-btn" onClick={() => setMode(mode === "receive" ? "" : "receive")} data-testid="receive-btn">{t(driverMode ? "drv.moveToWarehouse" : "vr.receive")}</button>
         ) : null}
-        {row.paymentStatus === "UNPAID" && Number(row.amountOwed) > 0 && canPay ? (
+        {!voided && row.paymentStatus === "UNPAID" && Number(row.amountOwed) > 0 && canPay ? (
           <button type="button" className="btn-touch vr-btn" onClick={() => setMode(mode === "pay" ? "" : "pay")} data-testid="pay-btn">{t("vr.markPaid")}</button>
         ) : null}
       </div>
+      {mode === "edit" && detail ? (
+        <VanReturnEditForm
+          row={row}
+          detail={detail}
+          rights={rights}
+          onCancel={() => setMode("")}
+          onSaved={async () => { setMode(""); await onChanged(); }}
+        />
+      ) : null}
+      {rights.change ? (
+        <VanReturnDeleteDialog row={row} open={deleting} onCancel={() => setDeleting(false)} onDone={async () => { setDeleting(false); await onChanged(); }} />
+      ) : null}
       {mode === "receive" ? (
         <div className="vr-grid vr-sub" data-testid="receive-form">
           <label className="vr-field">
@@ -390,6 +421,7 @@ export function ReturnCard({ row, options, onChanged, setError, driverMode = fal
           {detail.note ? <li className="vr-muted">{detail.note}</li> : null}
         </ul>
       ) : null}
+      {open ? <VanReturnHistory row={row} /> : null}
     </li>
   );
 }
@@ -450,7 +482,7 @@ export function DamagedList({ rows, onChanged, setError }) {
                 <div className="vr-grid vr-sub">
                   {active.kind === "sell" ? (
                     <>
-                      <label className="vr-field"><span>{t("vr.saleAmount")}</span><input type="number" inputMode="decimal" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="sale-amount" /></label>
+                      <label className="vr-field"><span>{t("vr.saleAmount")}</span><NumberInput value={amount} onChange={setAmount} decimals={2} data-testid="sale-amount" /></label>
                       <label className="vr-field">
                         <span>{t("vr.payMethod")}</span>
                         <select value={method} onChange={(e) => setMethod(e.target.value)} data-testid="sale-method">
@@ -501,6 +533,7 @@ export function DamagedStockPage() {
           <option value="HELD">{t("vr.damagedStatus.HELD")}</option>
           <option value="WRITTEN_OFF">{t("vr.damagedStatus.WRITTEN_OFF")}</option>
           <option value="SOLD">{t("vr.damagedStatus.SOLD")}</option>
+          <option value="VOIDED">{t("vr.damagedStatus.VOIDED")}</option>
           <option value="">{t("vr.all")}</option>
         </select>
       </label>
@@ -630,9 +663,9 @@ export default function VehicleDashboard() {
       <section className="card vr-card">
         <h2>{t("vr.returns")}</h2>
         <div className="vr-tabs" role="tablist">
-          {[["IN_VAN", data.counts.inVan], ["RECEIVED", data.counts.received], ["ALL", data.counts.all]].map(([key, n]) => (
+          {[["IN_VAN", data.counts.inVan], ["RECEIVED", data.counts.received], ["ALL", data.counts.all], ...(data.counts.voided ? [["VOIDED", data.counts.voided]] : [])].map(([key, n]) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} className={`vr-tab${tab === key ? " vr-tab--on" : ""}`} onClick={() => setTab(key)} data-testid={`tab-${key}`}>
-              {t(`vr.tab.${key}`)} ({n})
+              {key === "VOIDED" ? t("rx.vr.tabDeleted") : t(`vr.tab.${key}`)} ({n})
             </button>
           ))}
         </div>

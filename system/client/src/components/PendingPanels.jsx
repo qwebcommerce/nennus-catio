@@ -248,6 +248,7 @@ export function SupplierBalances() {
                   <th className="num">{t("so.billed")}</th>
                   <th className="num">{t("fd.bills.paidCol")}</th>
                   <th className="num">{t("so.prepaid")}</th>
+                  <th className="num">{t("ph.balReturns")}</th>
                   <th className="num">{t("so.balance")}</th>
                   <th className="num">{t("so.overdue")}</th>
                 </tr>
@@ -259,11 +260,12 @@ export function SupplierBalances() {
                     <td className="num">{money(r.billed)}</td>
                     <td className="num">{money(r.paid)}</td>
                     <td className="num">{money(r.prepaid)}{Number(r.prepaidUnapplied) ? <small className="fd-muted"> ({t("so.unapplied")} {money(r.prepaidUnapplied)})</small> : null}</td>
+                    <td className="num">{Number(r.returns) ? money(r.returns) : "—"}</td>
                     <td className="num"><strong>{money(r.balance)}</strong></td>
                     <td className="num">{Number(r.overdue) ? money(r.overdue) : "—"}</td>
                   </tr>
                 ))}
-                {!data.rows.length ? <tr><td colSpan={6}>{t("fd.noRows")}</td></tr> : null}
+                {!data.rows.length ? <tr><td colSpan={7}>{t("fd.noRows")}</td></tr> : null}
               </tbody>
               {data.rows.length ? (
                 <tfoot>
@@ -272,6 +274,7 @@ export function SupplierBalances() {
                     <th className="num">{money(data.totals.billed)}</th>
                     <th className="num">{money(data.totals.paid)}</th>
                     <th className="num">{money(data.totals.prepaid)}</th>
+                    <th className="num">{money(data.totals.returns)}</th>
                     <th className="num">{money(data.totals.balance)}</th>
                     <th className="num">{money(data.totals.overdue)}</th>
                   </tr>

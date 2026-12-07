@@ -203,5 +203,9 @@ Each feature has its own write-up in this folder:
 | Read-only Stock report (replaces stock count & adjustment; manual stock changes removed), toasts on setup / stock screens, Add supplier form | `stock-report-toasts.md` |
 | Stock write-off (damaged, expired, lost, theft, used in-store, other): reduce only, with a reason, from the Stock report; Write-offs list, GL and audit | `stock-write-off.md` |
 | Till two-panel layout like the client's picture: cart table (unit, stock, discount, tax), customer box with previous due, Discount / Settings / T&C dialogs, product grid with category / brand / search filters | `pos-layout.md` |
+| Sales history with customer, contact, payment status and sell due; sale page (hundreds of lines); edit, delete (void), sale return and due payments by right; CSV / Excel export | `sales-history.md` |
+| Purchase history (search, filters, CSV), purchase page with all lines / bills / changes / audit, edit, delete (void with reason) and return to supplier with credit or refund | `purchase-history.md` |
+| Receipts in one aligned column (80 / 58 mm, A4), booking lines with the service name; money / quantity fields that keep what is typed (B2B unit price …); van returns edit and delete with a reason | `receipts-inputs-van-returns.md` |
+| Top-right toasts on every save (EN / AR, above dialogs and the till), "Name (English)" / "Name (Arabic)" labels, till: add-customer hidden once a customer is chosen, one payment box per situation ("Leave QAR X as due") | `toasts-labels-till-payment.md` |
 
 To explain access to the client, open **Setup & admin → Who sees what** in the staff app and print it.

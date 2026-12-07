@@ -90,8 +90,8 @@ export default function Promotions() {
       {msg ? <div role="status" className="card" style={{ padding: "8px 12px" }}>{msg}</div> : null}
       <form className="card" style={{ display: "grid", gap: 10 }} onSubmit={submit}>
         <div style={grid}>
-          <label style={fld}><span>{t("products.nameArField")}</span><input style={inp} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-          <label style={fld}><span>{t("products.nameEnField")}</span><input style={inp} value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} /></label>
+          <label style={fld}><span>{t("products.nameArField")}</span><input style={inp} dir="rtl" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <label style={fld}><span>{t("products.nameEnField")}</span><input style={inp} dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} /></label>
           <label style={fld}>
             <span>{t("promo.kind")}</span>
             <select style={inp} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>

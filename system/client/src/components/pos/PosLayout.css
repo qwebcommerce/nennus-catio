@@ -696,3 +696,42 @@ html[dir="rtl"] .pui-panel--browser { padding: 12px 12px 12px 8px; }
   .pui-root .pos-checkout-dock__btn { min-height: 48px; }
   .pui-panel--cart > .pui-cart-wrap { min-height: 72px; }
 }
+
+/* ---------- fix-tu: customer chosen → no "Add customer" button, the box gets the end corners ---------- */
+.pui-cust--picked .pui-cust__input { border-start-end-radius: var(--pui-radius); border-end-end-radius: var(--pui-radius); }
+
+/* ---------- fix-tu: one payment field per situation (Amount received / Leave as due) ---------- */
+.pui-pay__field--tu { gap: 4px; }
+.pui-pay__field--tu > label { display: flex; flex-direction: column; gap: 2px; }
+.pui-pay__short { color: var(--danger, #b42318); font-weight: 700; font-size: 13px; }
+.pui-leave-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--pui-radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+.pui-leave-due__box {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border: 2px solid var(--muted);
+  border-radius: 6px;
+}
+.pui-leave-due.is-on { border-color: var(--pui-primary); background: color-mix(in srgb, var(--pui-primary) 10%, var(--surface)); }
+.pui-leave-due.is-on .pui-leave-due__box { border-color: var(--pui-primary); background: var(--pui-primary); color: #fff; }
+.pui-pay-part { min-height: 44px; align-self: flex-start; }
+.pui-pay__inline { display: flex; gap: 6px; min-width: 0; }
+.pui-pay__inline input { flex: 1 1 auto; min-width: 0; }
+.pui-pay__inline .pui-pay-part { flex: none; white-space: nowrap; }

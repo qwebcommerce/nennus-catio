@@ -31,6 +31,20 @@ function toInputDateTimeLocal(d) {
   return toQatarInput(d);
 }
 
+/**
+ * fix-rx: the booking receipt's lines — the package name in the UI language (falls back to the other
+ * language; was "—" when the English name was empty or no package was chosen) and the home-visit fee.
+ */
+export function bookingReceiptLines(b, locale, t) {
+  const s = b?.service;
+  const name = (locale === "en" ? s?.nameEn || s?.name : s?.name || s?.nameEn) || t("rx.bookingNoPackage");
+  const total = Number(b?.amount || 0);
+  const fee = Math.min(Number(b?.homeFee || 0), total);
+  const lines = [{ name, qty: 1, amount: Math.round((total - fee) * 100) / 100 }];
+  if (fee > 0) lines.push({ name: t("rx.homeVisitFee"), qty: 1, amount: fee });
+  return lines;
+}
+
 export default function Appointments() {
   const { t, locale } = useI18n();
   const dlg = useUxDialog();
@@ -359,7 +373,7 @@ export default function Appointments() {
               [t("co.status"), statusLabel("booking", printBooking.status, locale)],
               [t("co.paid"), `${Number(printBooking.amountPaid || 0).toFixed(2)} ${t("common.currency")}`, "", "payment"],
             ]}
-            lines={[{ name: (locale === "en" ? printBooking.service?.nameEn || printBooking.service?.name : printBooking.service?.name) || "—", qty: 1, amount: printBooking.amount }]}
+            lines={bookingReceiptLines(printBooking, locale, t)}
             total={printBooking.amount}
             onClose={() => setPrintBooking(null)}
           />

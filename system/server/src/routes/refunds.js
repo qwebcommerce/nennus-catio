@@ -21,7 +21,8 @@ router.use(requireModule("pos", "view"));
 
 router.get("/", async (req, res) => {
   const { branchId, limit = "50" } = req.query;
-  const where = { branch: { organizationId: req.user.organizationId } };
+  // fix-sh: money given back when a sale is deleted is not a customer return (shown on the sale).
+  const where = { branch: { organizationId: req.user.organizationId }, kind: { not: "SALE_VOID" } };
   const bid = branchId || (req.user.role === "ADMIN" ? undefined : req.user.branchId);
   if (bid) where.branchId = String(bid);
   const rows = await prisma.refund.findMany({
@@ -168,12 +169,16 @@ router.post("/", requireModule("pos", "refund"), async (req, res) => {
           where: { id: sid },
           include: {
             items: { include: { product: { select: { id: true, name: true, sellBy: true } } }, orderBy: { id: "asc" } },
-            refunds: { include: { items: true } },
+            refunds: { where: { kind: "RETURN" }, include: { items: true } },
           },
         });
         if (sale.branchId !== bid) throw refundError("الفاتورة من فرع آخر", "This sale was taken at another location");
         if (sale.webStatus === "PENDING_PAYMENT" || sale.webStatus === "CANCELLED") {
           throw refundError("هذا الطلب غير مدفوع", "This order was not paid");
+        }
+        // fix-sh: a deleted sale has already given its money and goods back.
+        if (sale.voidedAt) {
+          throw refundError("هذه الفاتورة محذوفة — لا يمكن الإرجاع منها", "This sale was deleted. Nothing can be returned from it.", 400, "SALE_DELETED");
         }
 
         const { byLine: paidByLine, paid } = paidCentsByLine(sale);

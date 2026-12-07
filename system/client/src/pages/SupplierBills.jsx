@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { NumberInput } from "../components/NumberInput.jsx";
 import { api } from "../api/client.js";
 import { useI18n } from "../context/LanguageContext.jsx";
 import { statusLabel } from "../utils/statusLabels.js";
@@ -171,16 +172,11 @@ export function SupplierBills({ suppliers = [], refreshKey = 0, onVoucher }) {
                   <td>
                     {bill.status !== "PAID" ? (
                       <form className="fd-pay" onSubmit={(e) => { e.preventDefault(); submitPayment(bill); }}>
-                        <input
-                          type="number"
-                          min="0.01"
-                          step="0.01"
-                          max={bill.owed}
+                        <NumberInput
                           required
-                          inputMode="decimal"
                           aria-label={t("fd.amount")}
                           value={entry.amount ?? money(bill.owed)}
-                          onChange={(e) => setEntry(bill.id, "amount", e.target.value)}
+                          onChange={(v) => setEntry(bill.id, "amount", v)}
                         />
                         <select aria-label={t("fd.paidFrom")} value={entry.method || "CASH"} onChange={(e) => setEntry(bill.id, "method", e.target.value)}>
                           <option value="CASH">{t("fd.source.CASH")}</option>

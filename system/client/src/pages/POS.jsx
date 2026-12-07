@@ -28,7 +28,7 @@ import { lineDirhams, riyals, toDirhams } from "../utils/money.js";
 import { TillDeliveryFields, emptyTillDelivery, tillDeliveryBody } from "../components/TillDeliveryFields.jsx";
 import { printDocument } from "../utils/printDocument.js";
 import { DrawerSlip, OpenDrawerButton } from "../components/TillDrawer.jsx";
-import { Barcode, Building2, Camera, FileText, Menu, Percent, Plus, RefreshCw, Scissors, Settings as SettingsIcon, SlidersHorizontal } from "lucide-react";
+import { Barcode, Building2, Camera, Check, FileText, Menu, Percent, Plus, RefreshCw, Scissors, Settings as SettingsIcon, SlidersHorizontal } from "lucide-react";
 import { useToast } from "../context/ToastContext.jsx";
 import PosCartTable from "../components/pos/PosCartTable.jsx";
 import PosProductGrid, { productStock } from "../components/pos/PosProductGrid.jsx";
@@ -131,6 +131,9 @@ export default function POS() {
   const [couponInput, setCouponInput] = useState("");
   /** مبلغ يُدفع الآن عند البيع الجزئي بالآجل (يُترك فارغاً للدفع الكامل) */
   const [payNowInput, setPayNowInput] = useState("");
+  // fix-tu: card / online "Customer pays only part" switch, and the "Leave QAR X as due" choice.
+  const [payPart, setPayPart] = useState(false);
+  const [leaveDue, setLeaveDue] = useState(false);
   const [openCashSession, setOpenCashSession] = useState(null);
   const [orderNote, setOrderNote] = useState("");
   const [discountReason, setDiscountReason] = useState("");
@@ -513,6 +516,10 @@ export default function POS() {
   }, [customerId, selectedCustomer, tillKind]);
 
   useEffect(() => {
+    setLeaveDue(false);
+  }, [customerId, paymentMethod, splitEnabled]);
+
+  useEffect(() => {
     if (!customerId && paymentMethod === "ON_ACCOUNT") {
       setPaymentMethod("CASH");
     }
@@ -623,6 +630,7 @@ export default function POS() {
       await loadHeldCarts();
       await loadProducts();
       setMsg(t("pos.holdSaved"));
+      showToast(t("pos.holdSaved"), "success");
     } catch (e) {
       setMsg(e.message || t("pos.saleFailed"));
     } finally {
@@ -648,7 +656,7 @@ export default function POS() {
     }
     // Resuming takes the cart off the held list: left there it could be resumed and sold twice,
     // and resumed carts piled up until holding was refused (per-user limit).
-    await api(`/api/held-carts/${row.id}`, { method: "DELETE" }).catch(() => {});
+    await api(`/api/held-carts/${row.id}`, { method: "DELETE", toast: false }).catch(() => {});
     await loadHeldCarts();
     await loadProducts();
     setHeldOpen(false);
@@ -711,11 +719,25 @@ export default function POS() {
       }
     }
 
-    if (!splitEnabled && paymentMethod === "CASH" && cashTendered.trim() !== "") {
-      const tendered = round2(Number.parseFloat(String(cashTendered).replace(",", ".")) || 0);
-      if (!(tendered + 0.001 >= amountDue)) {
-        setMsg(t("pos.cashShort"));
+    // fix-tu: paying less than the total needs a credit customer and the "Leave QAR X as due" tick.
+    if (paidNowAmount != null) {
+      if (paidNowAmount - amountDue > 0.02 && paymentMethod !== "CASH") {
+        setMsg(t("pos.payNowExceeds"));
         return;
+      }
+      if (shortBy > 0) {
+        if (!canLeaveDue) {
+          setMsg(`${t("tu.pay.short", { amount: shortBy.toFixed(2), cur: currencyLabel })} ${leaveDueBlockedReason}`.trim());
+          return;
+        }
+        if (!leaveDue) {
+          setMsg(t("tu.pay.tickLeaveDue", { amount: shortBy.toFixed(2), cur: currencyLabel }));
+          return;
+        }
+        if (!(paidNowAmount > 0)) {
+          setMsg(t("tu.pay.enterPaid"));
+          return;
+        }
       }
     }
     if (!splitEnabled && (paymentMethod === "FAWRAN" || paymentMethod === "PAYMENT_LINK")) {
@@ -755,9 +777,7 @@ export default function POS() {
             round2(Number.parseFloat(String(r.amount).replace(",", ".")) || 0) > 0,
         );
       }
-      if (paymentMethod !== "CASH") return false;
-      if (payNowInput.trim() === "") return true;
-      return round2(Number.parseFloat(String(payNowInput).replace(",", ".")) || 0) > 0;
+      return paymentMethod === "CASH";
     })();
 
     if (tenderNeedsCashSession && !openCashSession) {
@@ -793,26 +813,6 @@ export default function POS() {
       paymentSplits = parsed;
     }
 
-    if (
-      !paymentSplits &&
-      ["CASH", "CARD", "ONLINE"].includes(paymentMethod) &&
-      payNowInput.trim() !== ""
-    ) {
-      const paidNow = round2(Number.parseFloat(String(payNowInput).replace(",", ".")) || 0);
-      if (Number.isNaN(paidNow) || paidNow < 0) {
-        setMsg(t("pos.payNowInvalid"));
-        return;
-      }
-      if (paidNow - amountDue > 0.02) {
-        setMsg(t("pos.payNowExceeds"));
-        return;
-      }
-      if (amountDue - paidNow > 0.02 && !customerId) {
-        setMsg(t("pos.payNowNeedCustomer"));
-        return;
-      }
-    }
-
     const body = {
       branchId: bid,
       customerId: customerId || undefined,
@@ -845,12 +845,9 @@ export default function POS() {
       body.paymentSplits = paymentSplits;
     } else {
       body.paymentMethod = paymentMethod;
-      if (
-        !paymentSplits &&
-        ["CASH", "CARD", "ONLINE"].includes(paymentMethod) &&
-        payNowInput.trim() !== ""
-      ) {
-        body.amountPaid = round2(Number.parseFloat(String(payNowInput).replace(",", ".")) || 0);
+      // fix-tu: only a part payment sends amountPaid (the rest is left as due on the customer).
+      if (shortBy > 0 && leaveDue && paidNowAmount != null) {
+        body.amountPaid = paidNowAmount;
       }
       if (
         (paymentMethod === "FAWRAN" || paymentMethod === "PAYMENT_LINK" || paymentMethod === "BANK_TRANSFER") &&
@@ -868,6 +865,7 @@ export default function POS() {
       });
       setLastSale(sale);
       setCopyDone(false);
+      showToast(t("tu.pos.saleDone", { ref: sale?.invoiceNumber || sale?.reference || "", total: Number(sale?.total || 0).toFixed(2), cur: currencyLabel }), "success");
       clearCart();
       resetCustomer();
       setOptionsOpen(false);
@@ -883,6 +881,8 @@ export default function POS() {
       ]);
       setCouponInput("");
       setPayNowInput("");
+      setPayPart(false);
+      setLeaveDue(false);
       setCashTendered("");
       setPaymentReference("");
       setFreeKeys(new Set());
@@ -912,11 +912,65 @@ export default function POS() {
   const totalQty = items.reduce((s, i) => s + (i.sellBy === "WEIGHT" ? i.quantity / 1000 : i.quantity), 0);
   const discountShown = riyals(toDirhams(discountNum) + toDirhams(promoDiscount));
   const previousDue = selectedCustomer ? Number(selectedCustomer.accountBalance || 0) : 0;
-  const optionsActive = splitEnabled || tillDelivery.on || wholeFree || payNowInput.trim() !== "";
+  const optionsActive = splitEnabled || tillDelivery.on || wholeFree;
   const cashChange =
     cashTendered.trim() !== "" && round2(Number.parseFloat(String(cashTendered).replace(",", ".")) || 0) + 0.001 >= amountDue
       ? round2(round2(Number.parseFloat(String(cashTendered).replace(",", ".")) || 0) - amountDue)
       : null;
+  /**
+   * fix-tu: one payment field per situation. Cash: "Amount received" (change shown). Card / online:
+   * full payment, or "Customer pays only part" → "Amount paid now". When the amount is less than the
+   * total, the rest can be left as due on the customer's account — only for a customer approved for
+   * credit and within the credit limit — by ticking "Leave QAR X as due".
+   */
+  const parseAmount = (v) => round2(Number.parseFloat(String(v).replace(",", ".")) || 0);
+  const paidNowAmount = splitEnabled
+    ? null
+    : paymentMethod === "CASH" && cashTendered.trim() !== ""
+      ? parseAmount(cashTendered)
+      : ["CARD", "ONLINE"].includes(paymentMethod) && payPart && payNowInput.trim() !== ""
+        ? parseAmount(payNowInput)
+        : null;
+  const shortBy = paidNowAmount != null && paidNowAmount + 0.001 < amountDue ? riyals(toDirhams(amountDue) - toDirhams(paidNowAmount)) : 0;
+  const creditRoom =
+    selectedCustomer?.creditApproved && selectedCustomer.creditLimit != null && selectedCustomer.creditLimit !== ""
+      ? riyals(toDirhams(Number(selectedCustomer.creditLimit) || 0) - toDirhams(Number(selectedCustomer.accountBalance) || 0))
+      : null;
+  const customerName = selectedCustomer?.name || "";
+  const leaveDueBlockedReason = !customerId
+    ? t("tu.pay.needCustomer")
+    : !selectedCustomer?.creditApproved
+      ? t("tu.pay.notApproved", { name: customerName })
+      : creditRoom != null && shortBy - creditRoom > 0.009
+        ? t("tu.pay.overLimit", { name: customerName, room: Math.max(0, creditRoom).toFixed(2), cur: currencyLabel })
+        : "";
+  const canLeaveDue = Boolean(customerId) && !leaveDueBlockedReason;
+  const canPayPart = Boolean(customerId && selectedCustomer?.creditApproved);
+  const leaveDueChoice =
+    shortBy > 0 ? (
+      canLeaveDue ? (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={leaveDue}
+          className={`pui-leave-due${leaveDue ? " is-on" : ""}`}
+          onClick={() => {
+            setLeaveDue((v) => !v);
+            setMsg("");
+          }}
+          data-testid="pos-leave-due"
+        >
+          <span className="pui-leave-due__box" aria-hidden>
+            {leaveDue ? <Check size={16} strokeWidth={3} /> : null}
+          </span>
+          <span>{t("tu.pay.leaveDue", { amount: shortBy.toFixed(2), cur: currencyLabel, name: customerName })}</span>
+        </button>
+      ) : (
+        <span className="pui-pay__short" role="status" data-testid="pos-short">
+          {t("tu.pay.short", { amount: shortBy.toFixed(2), cur: currencyLabel })} {leaveDueBlockedReason}
+        </span>
+      )
+    ) : null;
   const branchLabel = (b) => `${(locale === "en" ? b.nameEn || b.name : b.name) || b.id} · ${t(`branches.kind.${b.kind || "SHOP"}`)}`;
 
   const askChangeTill = async () => {
@@ -940,6 +994,7 @@ export default function POS() {
   const choosePayment = (m) => {
     setPaymentMethod(m);
     setPayNowInput("");
+    setPayPart(false);
     setMsg("");
     if (m === "PAYMENT_LINK") setOptionsOpen(true);
   };
@@ -972,15 +1027,67 @@ export default function POS() {
       </span>
     </div>
   ) : paymentMethod === "CASH" ? (
-    <label className="pui-pay__field">
-      <span>{t("pos.cashReceived")}</span>
-      <input type="text" inputMode="decimal" value={cashTendered} onChange={(e) => setCashTendered(e.target.value)} placeholder={amountDue.toFixed(2)} data-testid="pos-cash-received" />
+    <div className="pui-pay__field pui-pay__field--tu" data-testid="pos-cash-field">
+      <label>
+        <span>{t("pos.cashReceived")}</span>
+        <input
+          type="text"
+          inputMode="decimal"
+          value={cashTendered}
+          onChange={(e) => {
+            setCashTendered(e.target.value);
+            setLeaveDue(false);
+          }}
+          placeholder={amountDue.toFixed(2)}
+          data-testid="pos-cash-received"
+        />
+      </label>
       {cashChange != null ? (
         <span className="pui-pay__change" data-testid="pos-change-due">
           {t("pos.changeDue")} {cashChange.toFixed(2)} {currencyLabel}
         </span>
       ) : null}
-    </label>
+      {leaveDueChoice}
+    </div>
+  ) : ["CARD", "ONLINE"].includes(paymentMethod) && canPayPart ? (
+    <div className="pui-pay__field pui-pay__field--tu" data-testid="pos-part-field">
+      {payPart ? (
+        <>
+          <span id="pos-pay-now-label">{t("tu.pay.paidNow")}</span>
+          <div className="pui-pay__inline">
+            <input
+              type="text"
+              inputMode="decimal"
+              value={payNowInput}
+              onChange={(e) => {
+                setPayNowInput(e.target.value);
+                setLeaveDue(false);
+              }}
+              placeholder={amountDue.toFixed(2)}
+              aria-labelledby="pos-pay-now-label"
+              data-testid="pos-pay-now"
+            />
+            <button
+              type="button"
+              className="pui-btn-outline pui-pay-part"
+              onClick={() => {
+                setPayPart(false);
+                setPayNowInput("");
+                setLeaveDue(false);
+              }}
+              data-testid="pos-pay-full"
+            >
+              {t("tu.pay.payFull")}
+            </button>
+          </div>
+          {leaveDueChoice}
+        </>
+      ) : (
+        <button type="button" className="pui-btn-outline pui-pay-part" onClick={() => setPayPart(true)} data-testid="pos-pay-part">
+          {t("tu.pay.payPart")}
+        </button>
+      )}
+    </div>
   ) : paymentMethod === "BANK_TRANSFER" ? (
     <label className="pui-pay__field">
       <span>{t("so.transferReference")}</span>
@@ -1416,6 +1523,7 @@ export default function POS() {
             onChange={(v) => {
               setSplitEnabled(v);
               setPayNowInput("");
+              setPayPart(false);
               setMsg("");
             }}
             t={t}
@@ -1472,13 +1580,6 @@ export default function POS() {
                 )}
               </div>
             </div>
-          ) : null}
-          {!splitEnabled && customerId && ["CASH", "CARD", "ONLINE"].includes(paymentMethod) ? (
-            <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("pos.payNowPartial")}</span>
-              <input type="text" inputMode="decimal" value={payNowInput} onChange={(e) => setPayNowInput(e.target.value)} placeholder={String(amountDue)} style={inputBox} data-testid="pos-pay-now" />
-              <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("pos.payNowHint", { total: amountDue.toFixed(2) })}</span>
-            </label>
           ) : null}
           {!splitEnabled && (paymentMethod === "FAWRAN" || paymentMethod === "PAYMENT_LINK") ? (
             <p className="ux-note">{t("pos.paymentReferenceNote")}</p>

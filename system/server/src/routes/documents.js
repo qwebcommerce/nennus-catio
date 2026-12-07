@@ -110,6 +110,8 @@ router.get("/purchase-orders/:id", requireModule("purchasing", "view"), async (r
         include: { payments: { orderBy: { paidAt: "asc" }, include: { user: PERSON } }, supplier: { select: { id: true, name: true, isFreight: true } } },
       },
       prepayments: { orderBy: { paidAt: "asc" }, include: { user: PERSON } },
+      // fix-ph: returns / deletions / edits (money summary)
+      changes: true,
     },
   });
   if (!order) throw fail(404, "PO_NOT_FOUND", "أمر الشراء غير موجود", "Order not found");
@@ -142,6 +144,9 @@ router.get("/purchase-orders/:id", requireModule("purchasing", "view"), async (r
     id: order.id,
     reference: poReference(order.id),
     status: order.status,
+    // fix-ph: a deleted purchase stays visible with its reason
+    voidedAt: order.voidedAt || null,
+    voidReason: order.voidReason || null,
     createdAt: order.createdAt,
     expectedDate: dayOf(order.expectedDate),
     paymentTermsDays: order.paymentTermsDays ?? order.supplier?.paymentTermsDays ?? null,
@@ -160,6 +165,8 @@ router.get("/purchase-orders/:id", requireModule("purchasing", "view"), async (r
         ...productInfo(p, l.variant),
         quantity: l.quantity,
         quantityReceived: l.quantityReceived,
+        // fix-ph: sent back to the supplier
+        quantityReturned: l.quantityReturned || 0,
         outstanding: Math.max(0, l.quantity - l.quantityReceived),
         unitCost: fmt(d(l.unitCost)),
         lineTotal: fmt(lineAmount(l.unitCost, l.quantity, sellBy.get(l.productId))),
@@ -183,7 +190,8 @@ router.get("/purchase-orders/:id", requireModule("purchasing", "view"), async (r
       freightOwed: fmt(m.freight - m.freightPaid),
     },
     statusPair: pairApi(poStatusPair(order, m)),
-    receipts: receiptsOf(order, goods, movements),
+    // fix-ph: a bill raised by an edit after receipt is not a receipt of goods.
+    receipts: receiptsOf(order, goods.filter((b) => !b.purchaseChangeId), movements),
     goodsBills: goods.map(billView),
     freightBills: freight.map(billView),
     prepayments: order.prepayments.map((p) => ({

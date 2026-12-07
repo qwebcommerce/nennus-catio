@@ -26,6 +26,8 @@ import { dlgEntries } from "./translationsDlg.js";
 import { locEntries } from "./translationsLoc.js";
 // fix-inv: units, extra images, stock count & adjustment (merged last: renames win)
 import { invEntries } from "./translationsInv.js";
+// fix-rx: receipts, number inputs, van returns edit / delete
+import { rxEntries } from "./translationsRx.js";
 // fix-pos: till product search (touch) and held carts modal
 import { posEntries } from "./translationsPos.js";
 // fix-ops: toasts, supplier form, stock report (merged last: renames win)
@@ -35,6 +37,12 @@ import { rcpEntries } from "./translationsRcp.js";
 import { woEntries } from "./translationsWo.js";
 // fix-pui: the till's two-panel layout (merged last: renames win)
 import { puiEntries } from "./translationsPui.js";
+// fix-sh: sales history (details, sale page, edit, delete)
+import { shEntries } from "./translationsSh.js";
+// fix-ph: purchase history, detail and actions
+import { phEntries } from "./translationsPh.js";
+// fix-tu: toasts, English / Arabic field labels, till payment fields (merged last: renames win)
+import { tuEntries } from "./translationsTu.js";
 
 const entries = [
   ["common.loading", "جاري التحميل...", "Loading..."],
@@ -1202,7 +1210,7 @@ const entries = [
 ];
 
 const ROOT = {};
-for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries, ...opsEntries, ...rcpEntries, ...woEntries, ...puiEntries]) {
+for (const [path, ar, en] of [...entries, ...fdEntries, ...pwEntries, ...vrEntries, ...soEntries, ...rbEntries, ...rcEntries, ...raEntries, ...rdEntries, ...reEntries, ...rfEntries, ...rgEntries, ...glEntries, ...gl2Entries, ...ppEntries, ...coEntries, ...hwEntries, ...uxEntries, ...dlgEntries, ...locEntries, ...invEntries, ...posEntries, ...opsEntries, ...rcpEntries, ...woEntries, ...puiEntries, ...shEntries, ...phEntries, ...rxEntries, ...tuEntries]) {
   const parts = path.split(".");
   let cur = ROOT;
   for (let i = 0; i < parts.length - 1; i++) {

@@ -173,13 +173,16 @@ export async function integrityChecks(orgId, { db = prisma } = {}) {
   const preBy = await balanceOf(db, orgId, "SUPPLIER_PREPAY", { groupBy: "supplierId" });
   const suppliers = await db.supplier.findMany({
     where: { organizationId: orgId },
-    select: { id: true, supplierBills: { select: { amount: true, payments: { select: { amount: true } } } }, prepayments: { select: { amount: true } } },
+    select: { id: true, supplierBills: { select: { amount: true, payments: { select: { amount: true } } } }, prepayments: { select: { amount: true } },
+      // fix-ph: returns / deletions / edits that reduced what is owed (credits; refunds are cash, not payables).
+      purchaseChanges: { select: { creditAmount: true } } },
   });
   let apExpected = 0;
   let apLedger = 0;
   const apMismatch = [];
   for (const s of suppliers) {
-    const want = s.supplierBills.reduce((x, b) => x + d(b.amount) - b.payments.reduce((y, p) => y + d(p.amount), 0), 0) - s.prepayments.reduce((x, p) => x + d(p.amount), 0);
+    const want = s.supplierBills.reduce((x, b) => x + d(b.amount) - b.payments.reduce((y, p) => y + d(p.amount), 0), 0) - s.prepayments.reduce((x, p) => x + d(p.amount), 0)
+      - s.purchaseChanges.reduce((x, c) => x + d(c.creditAmount), 0);
     // AP is a credit balance; prepayments a debit balance.
     const got = -(apBy.get(s.id) || 0) - (preBy.get(s.id) || 0);
     apExpected += want;

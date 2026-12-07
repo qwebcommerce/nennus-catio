@@ -172,7 +172,9 @@ export const MODULE_ACTIONS_FOR = Object.freeze({
   driverApprovals: ["view", "edit"],
   // fix-rd: returns — view; create = record a return into a van (sales); edit = move a van's
   // returns to the warehouse (receive; van staff only their own van); refund = pay the customer back.
-  returns: ["view", "create", "edit", "refund"],
+  // fix-rx: delete = change or delete a return AFTER it was received at the warehouse (stock, money and
+  // journals adjusted). Before receipt, "create" may change / delete it (van staff: their own only).
+  returns: ["view", "create", "edit", "refund", "delete"],
   // fix-rd: paymentConfirm — view = the confirmation queue; edit = confirm / reject collected money.
   paymentConfirm: ["view", "edit"],
   // fix-gl: accounting — view = chart, ledger, journals; create = prepare manual journals and opening

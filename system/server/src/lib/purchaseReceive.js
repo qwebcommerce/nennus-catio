@@ -44,6 +44,7 @@ export async function receivePurchaseOrderTx(tx, { orgId, userId, orderId, reque
     where: { id: orderId },
     include: { lines: { orderBy: { id: "asc" } }, branch: { select: { isActive: true } } },
   });
+  if (order.voidedAt) throw poError("This purchase was deleted and cannot be changed", 400, "هذه المشتريات محذوفة ولا يمكن تغييرها");
   if (!["SENT", "PARTIALLY_RECEIVED"].includes(order.status)) {
     throw poError("Send the order before receiving goods", 400, "أرسل أمر الشراء قبل الاستلام");
   }

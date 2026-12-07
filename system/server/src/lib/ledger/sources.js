@@ -115,6 +115,9 @@ SOURCES.TILL_SALE = {
       WHERE b."organizationId" = $1 AND ${COUNTED_SALE_SQL} AND ${np("TILL_SALE", "s.id", "'SALE'")}`,
     `SELECT 'TILL_SALE'::text, s.id, 'CANCEL'::text, s."createdAt" FROM "Sale" s JOIN "Branch" b ON b.id = s."branchId"
       WHERE b."organizationId" = $1 AND NOT (${COUNTED_SALE_SQL}) AND ${posted("TILL_SALE", "s.id", "'SALE'")} AND ${np("TILL_SALE", "s.id", "'CANCEL'")}`,
+    // fix-sh: an edited sale (revision n) reverses its active journals and posts the new figures (EDIT:n).
+    `SELECT 'TILL_SALE'::text, s.id, 'EDIT:' || s.revision::text, s."createdAt" FROM "Sale" s JOIN "Branch" b ON b.id = s."branchId"
+      WHERE b."organizationId" = $1 AND s.revision > 0 AND ${COUNTED_SALE_SQL} AND ${posted("TILL_SALE", "s.id", "'SALE'")} AND ${np("TILL_SALE", "s.id", "'EDIT:' || s.revision::text")}`,
   ],
   load: (tx, ids) =>
     tx.sale.findMany({
@@ -122,11 +125,19 @@ SOURCES.TILL_SALE = {
       select: {
         id: true, reference: true, invoiceNumber: true, createdAt: true, branchId: true, customerId: true, orderChannel: true,
         total: true, amountPaid: true, paymentMethod: true, paymentSplits: true, couponDiscountAmount: true,
-        invoiceStatus: true, webStatus: true,
+        invoiceStatus: true, webStatus: true, revision: true,
         items: { select: { costAmount: true, isFree: true } },
       },
     }),
   async build(item, sale, ctx) {
+    // fix-sh: edit of a posted sale — reverse what is active, then post the sale as it is now.
+    let edit = null;
+    if (String(item.ev).startsWith("EDIT:")) {
+      const active = await activeJournals(ctx, "TILL_SALE", sale.id);
+      edit = active.map((j) =>
+        reversalSpec(j, { sourceType: "TILL_SALE", sourceId: sale.id, event: `${item.ev}:REV:${j.id}`, ar: `تعديل بيع ${ref(sale)}`, en: `Sale ${ref(sale)} edited` }),
+      );
+    }
     if (item.ev === "CANCEL") {
       const active = await activeJournals(ctx, "TILL_SALE", sale.id);
       const specs = active.map((j, i) =>
@@ -169,16 +180,17 @@ SOURCES.TILL_SALE = {
     if (free) lines.push({ key: "COMPLIMENTARY", debit: free, branchId, channel });
     if (cogs + free) lines.push({ key: "INVENTORY", credit: cogs + free, branchId });
     const site = channel === "WEBSITE";
-    return [{
+    const spec = {
       sourceType: "TILL_SALE",
       sourceId: sale.id,
-      event: "SALE",
+      event: edit ? item.ev : "SALE",
       eventDate: sale.createdAt,
       branchId,
-      description: `${site ? "طلب موقع" : "بيع"} ${ref(sale)}`,
-      descriptionEn: `${site ? "Website order" : "Sale"} ${ref(sale)}`,
+      description: `${site ? "طلب موقع" : "بيع"} ${ref(sale)}${edit ? " (معدّل)" : ""}`,
+      descriptionEn: `${site ? "Website order" : "Sale"} ${ref(sale)}${edit ? " (edited)" : ""}`,
       lines,
-    }];
+    };
+    return edit ? [...edit, spec] : [spec];
   },
 };
 
@@ -471,7 +483,7 @@ SOURCES.EXPENSE = {
 SOURCES.SUPPLIER_BILL = {
   pending: () => [
     `SELECT 'SUPPLIER_BILL'::text, b.id, 'BILL'::text, b."createdAt" FROM "SupplierBill" b
-      WHERE b."organizationId" = $1 AND b.kind = 'GOODS' AND (b.reference IS NULL OR b.reference NOT LIKE 'GL:%') AND ${np("SUPPLIER_BILL", "b.id", "'BILL'")}`,
+      WHERE b."organizationId" = $1 AND b.kind = 'GOODS' AND (b.reference IS NULL OR b.reference NOT LIKE 'GL:%') AND b."purchaseChangeId" IS NULL AND ${np("SUPPLIER_BILL", "b.id", "'BILL'")}`,
   ],
   load: (tx, ids) => tx.supplierBill.findMany({ where: { id: { in: ids } }, select: { id: true, amount: true, createdAt: true, supplierId: true, purchaseOrderId: true, supplier: { select: { name: true } }, purchaseOrder: { select: { branchId: true } } } }),
   async build(item, b) {
@@ -621,56 +633,89 @@ SOURCES.PREPAY_APPLICATION = {
 // Van returns (VAN channel, van location): received → the amount owed is a refund (owed to the
 // customer) and the cost of every returned line comes off cost of goods into stock (good lines) or
 // held damaged stock; paid → money out by method.
+// fix-rx: an edit that changes posted figures bumps glRevision: every active journal of the return
+// is reversed on its own date and the return is posted again as it is now (event REV:n, dated
+// like Finance: received at receivedAt, paid at paidAt). A deleted (VOIDED) return has every
+// active journal reversed (event VOID), so Finance (which leaves deleted returns out) and the
+// ledger agree in every period. The first posting per event (RECEIVE / PAY) is for revision 0 only.
+function vanReturnReceiveSpec(v, event) {
+  const owed = d(v.amountOwed);
+  const van = v.vanBranchId;
+  const doc = `VR:${v.id}`;
+  const at = v.receivedBranchId || van;
+  let good = 0;
+  let damaged = 0;
+  for (const l of v.lines) {
+    if (l.condition === "DAMAGED") damaged += d(l.costAmount);
+    else good += d(l.costAmount);
+  }
+  return {
+    sourceType: "VAN_RETURN",
+    sourceId: v.id,
+    event,
+    eventDate: v.receivedAt,
+    branchId: van,
+    description: `استلام مرتجع ${v.reference || ""} ${v.customerName || ""}`.trim(),
+    descriptionEn: `Van return received ${v.reference || ""} ${v.customerName || ""}`.trim(),
+    lines: [
+      { key: "SALES_RETURNS", debit: owed, branchId: van, channel: "VAN", customerId: v.customerId },
+      { key: "REFUNDS_PAYABLE", credit: owed, branchId: van, customerId: v.customerId, documentRef: doc },
+      { key: "INVENTORY", debit: good, branchId: at },
+      { key: "DAMAGED_STOCK", debit: damaged, branchId: at },
+      { key: "COGS", credit: good + damaged, branchId: van, channel: "VAN" },
+    ],
+  };
+}
+
+function vanReturnPaySpec(v, event) {
+  const owed = d(v.amountOwed);
+  const van = v.vanBranchId;
+  return {
+    sourceType: "VAN_RETURN",
+    sourceId: v.id,
+    event,
+    eventDate: v.paidAt,
+    branchId: van,
+    description: `دفع مرتجع ${v.reference || ""} ${v.customerName || ""}`.trim(),
+    descriptionEn: `Van return paid ${v.reference || ""} ${v.customerName || ""}`.trim(),
+    lines: [
+      { key: "REFUNDS_PAYABLE", debit: owed, branchId: van, customerId: v.customerId, documentRef: `VR:${v.id}` },
+      { key: v.paidMethod === "BANK" ? "BANK" : "CASH", credit: owed, branchId: van, memo: v.paidMethod },
+    ],
+  };
+}
+
 SOURCES.VAN_RETURN = {
   pending: () => [
     `SELECT 'VAN_RETURN'::text, v.id, 'RECEIVE'::text, v."receivedAt" FROM "VanReturn" v
-      WHERE v."organizationId" = $1 AND v.status = 'RECEIVED' AND v."receivedAt" IS NOT NULL AND ${np("VAN_RETURN", "v.id", "'RECEIVE'")}`,
+      WHERE v."organizationId" = $1 AND v.status = 'RECEIVED' AND v."receivedAt" IS NOT NULL AND v."glRevision" = 0 AND ${np("VAN_RETURN", "v.id", "'RECEIVE'")}`,
     `SELECT 'VAN_RETURN'::text, v.id, 'PAY'::text, v."paidAt" FROM "VanReturn" v
-      WHERE v."organizationId" = $1 AND v."paymentStatus" = 'PAID' AND v."paidAt" IS NOT NULL AND ${np("VAN_RETURN", "v.id", "'PAY'")}`,
+      WHERE v."organizationId" = $1 AND v.status <> 'VOIDED' AND v."paymentStatus" = 'PAID' AND v."paidAt" IS NOT NULL AND v."glRevision" = 0 AND ${np("VAN_RETURN", "v.id", "'PAY'")}`,
+    `SELECT 'VAN_RETURN'::text, v.id, ('REV:' || v."glRevision"::text), coalesce(v."editedAt", v."receivedAt", v."paidAt", v."createdAt") FROM "VanReturn" v
+      WHERE v."organizationId" = $1 AND v.status <> 'VOIDED' AND v."glRevision" > 0 AND ${np("VAN_RETURN", "v.id", `('REV:' || v."glRevision"::text)`)}`,
+    `SELECT 'VAN_RETURN'::text, v.id, 'VOID'::text, v."voidedAt" FROM "VanReturn" v
+      WHERE v."organizationId" = $1 AND v.status = 'VOIDED'
+        AND EXISTS (SELECT 1 FROM "JournalEntry" j WHERE j."organizationId" = $1 AND j."sourceType" = 'VAN_RETURN' AND j."sourceId" = v.id)
+        AND ${np("VAN_RETURN", "v.id", "'VOID'")}`,
   ],
-  load: (tx, ids) => tx.vanReturn.findMany({ where: { id: { in: ids } }, select: { id: true, reference: true, amountOwed: true, receivedAt: true, paidAt: true, paidMethod: true, vanBranchId: true, receivedBranchId: true, customerId: true, customerName: true, lines: { select: { condition: true, costAmount: true } } } }),
-  async build(item, v) {
-    const owed = d(v.amountOwed);
-    const van = v.vanBranchId;
-    const doc = `VR:${v.id}`;
-    if (item.ev === "PAY") {
-      return [{
-        sourceType: "VAN_RETURN",
-        sourceId: v.id,
-        event: "PAY",
-        eventDate: v.paidAt,
-        branchId: van,
-        description: `دفع مرتجع ${v.reference || ""} ${v.customerName || ""}`.trim(),
-        descriptionEn: `Van return paid ${v.reference || ""} ${v.customerName || ""}`.trim(),
-        lines: [
-          { key: "REFUNDS_PAYABLE", debit: owed, branchId: van, customerId: v.customerId, documentRef: doc },
-          { key: v.paidMethod === "BANK" ? "BANK" : "CASH", credit: owed, branchId: van, memo: v.paidMethod },
-        ],
-      }];
+  load: (tx, ids) => tx.vanReturn.findMany({ where: { id: { in: ids } }, select: { id: true, reference: true, status: true, glRevision: true, voidedAt: true, editedAt: true, amountOwed: true, receivedAt: true, paidAt: true, paidMethod: true, paymentStatus: true, vanBranchId: true, receivedBranchId: true, customerId: true, customerName: true, lines: { select: { condition: true, costAmount: true } } } }),
+  async build(item, v, ctx) {
+    if (item.ev === "PAY") return [vanReturnPaySpec(v, "PAY")];
+    if (item.ev === "RECEIVE") return [vanReturnReceiveSpec(v, "RECEIVE")];
+    const label = v.reference || v.id.slice(-8).toUpperCase();
+    const active = await activeJournals(ctx, "VAN_RETURN", v.id);
+    if (item.ev === "VOID") {
+      const specs = active.map((j, i) => reversalSpec(j, { sourceType: "VAN_RETURN", sourceId: v.id, event: i === 0 ? "VOID" : `VOID:${j.id}`, ar: `حذف مرتجع ${label}`, en: `Van return ${label} deleted` }));
+      return specs.length ? specs : [{ sourceType: "VAN_RETURN", sourceId: v.id, event: "VOID", eventDate: v.voidedAt || new Date(), description: "-", lines: [] }];
     }
-    const at = v.receivedBranchId || van;
-    let good = 0;
-    let damaged = 0;
-    for (const l of v.lines) {
-      if (l.condition === "DAMAGED") damaged += d(l.costAmount);
-      else good += d(l.costAmount);
-    }
-    return [{
-      sourceType: "VAN_RETURN",
-      sourceId: v.id,
-      event: "RECEIVE",
-      eventDate: v.receivedAt,
-      branchId: van,
-      description: `استلام مرتجع ${v.reference || ""} ${v.customerName || ""}`.trim(),
-      descriptionEn: `Van return received ${v.reference || ""} ${v.customerName || ""}`.trim(),
-      lines: [
-        { key: "SALES_RETURNS", debit: owed, branchId: van, channel: "VAN", customerId: v.customerId },
-        { key: "REFUNDS_PAYABLE", credit: owed, branchId: van, customerId: v.customerId, documentRef: doc },
-        { key: "INVENTORY", debit: good, branchId: at },
-        { key: "DAMAGED_STOCK", debit: damaged, branchId: at },
-        { key: "COGS", credit: good + damaged, branchId: van, channel: "VAN" },
-      ],
-    }];
+    // REV:n — reverse what is posted, post the return as it is now; the first new spec carries the event.
+    const ev = item.ev;
+    const specs = active.map((j) => reversalSpec(j, { sourceType: "VAN_RETURN", sourceId: v.id, event: `${ev}:R:${j.id}`, ar: `تعديل مرتجع ${label}`, en: `Van return ${label} changed` }));
+    const fresh = [];
+    if (v.status === "RECEIVED" && v.receivedAt) fresh.push(vanReturnReceiveSpec(v, ev));
+    if (v.paymentStatus === "PAID" && v.paidAt) fresh.push(vanReturnPaySpec(v, fresh.length ? `${ev}:PAY` : ev));
+    if (!fresh.length) fresh.push({ sourceType: "VAN_RETURN", sourceId: v.id, event: ev, eventDate: v.editedAt || new Date(), description: "-", lines: [] });
+    return [...specs, ...fresh];
   },
 };
 
@@ -832,6 +877,69 @@ SOURCES.DEPRECIATION = {
   },
 };
 
+// fix-ph: a change to a received purchase (lib/purchaseChanges.js): a return to the supplier, a
+// deletion (void) or an edit. Stock moves by the stock value change at the location; the supplier
+// side is the change's value at the purchase cost: less owed is Dr payables (credit, per bill it
+// reduced; the rest is a credit with the supplier) and Dr cash / bank (refund received); more owed is
+// Cr payables on the bill the edit raised. What the stock value and the purchase cost do not match by
+// (rounding, goods already sold) goes to inventory valuation differences.
+SOURCES.PURCHASE_CHANGE = {
+  pending: () => [
+    `SELECT 'PURCHASE_CHANGE'::text, c.id, 'POST'::text, c."createdAt" FROM "PurchaseChange" c
+      WHERE c."organizationId" = $1 AND ${np("PURCHASE_CHANGE", "c.id", "'POST'")}`,
+  ],
+  load: (tx, ids) =>
+    tx.purchaseChange.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true, kind: true, reason: true, value: true, stockValue: true, creditAmount: true, creditApplied: true, refundAmount: true, refundMethod: true,
+        createdAt: true, branchId: true, supplierId: true, purchaseOrderId: true, supplier: { select: { name: true } },
+        credits: { select: { billId: true, amount: true } }, bills: { select: { id: true, amount: true } },
+      },
+    }),
+  async build(item, c) {
+    const branchId = c.branchId;
+    const po = `PO:${c.purchaseOrderId}`;
+    const lines = [{ key: "INVENTORY", debit: d(c.stockValue), branchId, documentRef: po }];
+    let other = d(c.stockValue);
+    if (d(c.value) > 0) {
+      for (const b of c.bills) {
+        lines.push({ key: "AP", credit: d(b.amount), supplierId: c.supplierId, documentRef: `BILL:${b.id}` });
+        other -= d(b.amount);
+      }
+    } else {
+      for (const cr of c.credits) {
+        lines.push({ key: "AP", debit: d(cr.amount), supplierId: c.supplierId, documentRef: `BILL:${cr.billId}` });
+        other += d(cr.amount);
+      }
+      const kept = d(c.creditAmount) - d(c.creditApplied);
+      if (kept) {
+        lines.push({ key: "AP", debit: kept, supplierId: c.supplierId, documentRef: po, memo: "Supplier credit" });
+        other += kept;
+      }
+      if (d(c.refundAmount)) {
+        lines.push({ key: c.refundMethod === "CASH" ? "CASH" : "BANK", debit: d(c.refundAmount), memo: `Refund ${c.refundMethod}` });
+        other += d(c.refundAmount);
+      }
+    }
+    // Balance: what the stock value and the purchase cost differ by.
+    if (other) lines.push({ key: "INVENTORY_VALUATION", credit: other, branchId });
+    const ref = c.purchaseOrderId.slice(-6).toUpperCase();
+    const ar = c.kind === "RETURN" ? "مرتجع للمورد" : c.kind === "VOID" ? "حذف مشتريات" : "تعديل مشتريات";
+    const en = c.kind === "RETURN" ? "Return to supplier" : c.kind === "VOID" ? "Purchase deleted (reversal)" : "Purchase edited";
+    return [{
+      sourceType: "PURCHASE_CHANGE",
+      sourceId: c.id,
+      event: "POST",
+      eventDate: c.createdAt,
+      branchId,
+      description: `${ar} PO ${ref} ${c.supplier?.name || ""}`.trim(),
+      descriptionEn: `${en} PO ${ref} ${c.supplier?.name || ""}`.trim(),
+      lines,
+    }];
+  },
+};
+
 export const SOURCE_TYPES = Object.keys(SOURCES);
 
 /** Human labels of source types (screens show them; the client has its own translations). */
@@ -840,7 +948,7 @@ export const SOURCE_LABELS = {
   SO_PAYMENT: "Sales-order payment", SO_DELIVERY: "Sales-order delivery", EXPENSE: "Expense", SUPPLIER_BILL: "Supplier bill",
   FREIGHT_BILL: "Freight bill", SUPPLIER_PAYMENT: "Supplier payment", SUPPLIER_PREPAYMENT: "Supplier prepayment",
   PREPAY_APPLICATION: "Prepayment applied", VAN_RETURN: "Van return", DAMAGED_STOCK: "Damaged stock", CASH_SESSION: "Cash-up",
-  STOCK_TRANSFER: "Stock transfer", STOCK_MOVEMENT: "Stock adjustment", INVENTORY_VALUATION: "Stock valuation",
+  STOCK_TRANSFER: "Stock transfer", STOCK_MOVEMENT: "Stock adjustment", INVENTORY_VALUATION: "Stock valuation", PURCHASE_CHANGE: "Purchase return / change",
   MANUAL: "Manual journal", OPENING: "Opening balances", YEAR_CLOSE: "Year-end close", DEPRECIATION: "Depreciation",
 };
 

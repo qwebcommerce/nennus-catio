@@ -163,7 +163,7 @@ router.get("/overview", async (req, res) => {
       })
       : [],
     prisma.vanReturn.findMany({
-      where: { organizationId: orgId, paymentStatus: "UNPAID", amountOwed: { gt: 0 }, OR: [{ vehicleId: vehicle.id }, ...(branchId ? [{ vanBranchId: branchId }] : [])] },
+      where: { organizationId: orgId, paymentStatus: "UNPAID", status: { not: "VOIDED" }, amountOwed: { gt: 0 }, OR: [{ vehicleId: vehicle.id }, ...(branchId ? [{ vanBranchId: branchId }] : [])] },
       select: { id: true, reference: true, customerName: true, amountOwed: true, collectedAt: true, status: true },
       orderBy: { collectedAt: "desc" },
     }),

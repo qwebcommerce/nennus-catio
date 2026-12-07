@@ -28,6 +28,7 @@ import CustomerAccountDetail from "./pages/CustomerAccountDetail.jsx";
 import Returns from "./pages/Returns.jsx";
 import Purchases from "./pages/Purchases.jsx";
 import PurchaseOrders from "./pages/PurchaseOrders.jsx";
+import PurchaseDetail from "./pages/PurchaseDetail.jsx";
 import OnlineOrders from "./pages/OnlineOrders.jsx";
 import PetTypes from "./pages/PetTypes.jsx";
 import GroomingDesk from "./pages/GroomingDesk.jsx";
@@ -48,6 +49,7 @@ import Alerts from "./pages/Alerts.jsx";
 import Settings from "./pages/Settings.jsx";
 import Devices from "./pages/Devices.jsx";
 import SalesHistory from "./pages/SalesHistory.jsx";
+import SaleDetail from "./pages/SaleDetail.jsx"; // fix-sh: one sale on its own page
 import SalesOrders from "./pages/SalesOrders.jsx";
 import B2B from "./pages/B2B.jsx";
 // fix-rb: drivers / dispatch
@@ -204,6 +206,15 @@ export default function App() {
             element={
               <Protected anyPermission={["pos", "reports"]}>
                 <SalesHistory />
+              </Protected>
+            }
+          />
+          {/* fix-sh: sale page (details, edit, delete, due payment) */}
+          <Route
+            path="/sales/:id"
+            element={
+              <Protected anyPermission={["pos", "reports"]}>
+                <SaleDetail />
               </Protected>
             }
           />
@@ -414,6 +425,14 @@ export default function App() {
             element={
               <Protected permission="purchases">
                 <Purchases />
+              </Protected>
+            }
+          />
+          <Route
+            path="/purchases/:id"
+            element={
+              <Protected permission="purchases">
+                <PurchaseDetail />
               </Protected>
             }
           />

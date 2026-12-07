@@ -17,6 +17,8 @@ import transferRoutes from "./routes/transfers.js";
 import vanReturnRoutes from "./routes/vanReturns.js";
 import catalogRoutes from "./routes/catalog.js";
 import saleRoutes from "./routes/sales.js";
+// fix-sh: sales history (list, detail, edit, delete, due payments)
+import salesHistoryRoutes from "./routes/salesHistory.js";
 import dashboardRoutes from "./routes/dashboard.js";
 import userRoutes from "./routes/users.js";
 import permissionsRoutes from "./routes/permissions.js";
@@ -68,6 +70,8 @@ import receiptSettingsRoutes from "./routes/receiptSettings.js";
 import tillRoutes from "./routes/till.js";
 import fileRoutes, { businessFileDownloads } from "./routes/files.js";
 import purchaseOrderExtraRoutes from "./routes/purchaseOrderExtras.js";
+// fix-ph: purchase history, detail, edit / delete / return to supplier
+import purchaseHistoryRoutes from "./routes/purchaseHistory.js";
 // fix-rb: drivers / dispatch
 import { approvalsRouter as driverApprovalRoutes, dispatchRouter as dispatchRoutes } from "./routes/dispatch.js";
 import driverRoutes from "./routes/driver.js";
@@ -180,6 +184,7 @@ app.use("/api/inventory", inventoryRoutes);
 app.use("/api/transfers", transferRoutes);
 app.use("/api/van-returns", vanReturnRoutes);
 app.use("/api/sales", saleRoutes);
+app.use("/api/sales-history", salesHistoryRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/permissions", permissionsRoutes);
@@ -205,6 +210,7 @@ app.use("/api/stock-adjustments", stockAdjustmentRoutes);
 app.use("/api/stock-report", stockReportRoutes);
 // fix-wo: stock write-off (docs/testing/stock-write-off.md)
 app.use("/api/stock-writeoffs", stockWriteOffRoutes);
+app.use("/api/purchase-orders", purchaseHistoryRoutes);
 app.use("/api/purchase-orders", purchaseOrderExtraRoutes);
 app.use("/api/purchase-orders", purchaseOrderRoutes);
 app.use("/api/sales-orders", salesOrderRoutes);

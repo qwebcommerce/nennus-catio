@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { NumberInput } from "../components/NumberInput.jsx";
 import { useSearchParams as useTabParams } from "react-router-dom";
 import { PageTabs } from "../components/BizShared.jsx";
 import { PendingPayments, PendingStock } from "../components/PendingPanels.jsx";
@@ -667,6 +668,7 @@ function ProductsMain() {
           await api(`/api/products/${id}`, {
             method: "PATCH",
             body: { isActive, version },
+            toast: false, // one summary toast below
           });
           ok += 1;
         } catch {
@@ -696,7 +698,7 @@ function ProductsMain() {
     try {
       for (const id of toDelete) {
         try {
-          await api(`/api/products/${id}`, { method: "DELETE" });
+          await api(`/api/products/${id}`, { method: "DELETE", toast: false }); // one summary toast below
           ok += 1;
         } catch {
           /* continue */
@@ -1478,6 +1480,7 @@ function ProductsMain() {
                   required
                   minLength={2}
                   maxLength={120}
+                  dir="ltr"
                   value={form.nameEn}
                   onChange={(e) => setForm({ ...form, nameEn: e.target.value })}
                 />
@@ -1731,21 +1734,21 @@ function ProductsMain() {
                     >
                       <label style={fldSm}>
                         <span>{t("products.variantLabel")}</span>
-                        <input style={inp} value={variant.label} onChange={(e) => setVariant({ label: e.target.value })} />
+                        <input style={inp} dir="rtl" value={variant.label} onChange={(e) => setVariant({ label: e.target.value })} />
                       </label>
                       <label style={fldSm}>
                         <span>{t("products.variantLabelEn")}</span>
-                        <input style={inp} value={variant.labelEn} onChange={(e) => setVariant({ labelEn: e.target.value })} />
+                        <input style={inp} dir="ltr" value={variant.labelEn} onChange={(e) => setVariant({ labelEn: e.target.value })} />
                       </label>
                       {canSeeCosts ? (
                         <label style={fldSm}>
                           <span>{form.sellBy === "WEIGHT" ? t("pp.costPerKg") : t("pp.costPerPiece")}</span>
-                          <input style={inp} type="number" min={0} step="0.01" inputMode="decimal" disabled={!canEditCosts} value={variant.cost ?? ""} onChange={(e) => setVariant({ cost: e.target.value })} data-testid={`pp-variant-cost-${index}`} />
+                          <NumberInput style={inp} disabled={!canEditCosts} value={variant.cost ?? ""} onChange={(v) => setVariant({ cost: v })} data-testid={`pp-variant-cost-${index}`} />
                         </label>
                       ) : null}
                       <label style={fldSm}>
                         <span>{t("pp.sellingPrice")}</span>
-                        <input style={inp} type="number" min={0} step="0.01" value={variant.price} onChange={(e) => setVariant({ price: e.target.value })} data-testid={`pp-variant-price-${index}`} />
+                        <NumberInput style={inp} value={variant.price} onChange={(v) => setVariant({ price: v })} data-testid={`pp-variant-price-${index}`} />
                       </label>
                       {canSeeCosts ? (
                         <div className="pp-variant-cost">
@@ -1846,6 +1849,7 @@ function ProductsMain() {
                 <input
                   style={inp}
                   maxLength={160}
+                  dir="ltr"
                   value={form.shortTitleEn}
                   onChange={(e) => setForm({ ...form, shortTitleEn: e.target.value })}
                 />
@@ -1864,6 +1868,7 @@ function ProductsMain() {
                 <span>{t("products.descriptionEn")}</span>
                 <textarea
                   style={{ ...inp, minHeight: 88, resize: "vertical" }}
+                  dir="ltr"
                   value={form.descriptionEn}
                   onChange={(e) => setForm({ ...form, descriptionEn: e.target.value })}
                 />
@@ -1914,6 +1919,7 @@ function ProductsMain() {
                 <span>{t("products.featuresEn")}</span>
                 <textarea
                   style={{ ...inp, minHeight: 96, resize: "vertical" }}
+                  dir="ltr"
                   value={form.featuresEn}
                   onChange={(e) => setForm({ ...form, featuresEn: e.target.value })}
                 />

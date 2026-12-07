@@ -143,8 +143,8 @@ function BatchList() {
         <form className="card" onSubmit={submit} style={{ display: "grid", gap: 10 }} data-testid="coupon-new">
           <h2 style={{ margin: 0, fontSize: 18 }}>{t("cp.newBatch")}</h2>
           <div style={grid}>
-            <label style={fld}><span>{t("cp.name")}</span><input style={inp} required name="name" value={form.name} onChange={set("name")} /></label>
-            <label style={fld}><span>{t("cp.nameEn")}</span><input style={inp} name="nameEn" value={form.nameEn} onChange={set("nameEn")} /></label>
+            <label style={fld}><span>{t("cp.name")}</span><input style={inp} dir="rtl" required name="name" value={form.name} onChange={set("name")} /></label>
+            <label style={fld}><span>{t("cp.nameEn")}</span><input style={inp} dir="ltr" name="nameEn" value={form.nameEn} onChange={set("nameEn")} /></label>
             <label style={fld}><span>{t("cp.prefix")}</span><input style={inp} name="prefix" maxLength={10} placeholder={t("cp.prefixHint")} value={form.prefix} onChange={set("prefix")} /></label>
           </div>
           <fieldset style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 10, minWidth: 0 }}>

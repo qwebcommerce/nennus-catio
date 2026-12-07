@@ -38,6 +38,8 @@ const include = {
   bills: { include: { payments: { include: { proofFile: { select: FILE_SELECT } } }, proofFile: { select: FILE_SELECT }, supplier: { select: { id: true, name: true, isFreight: true } } } },
   prepayments: { orderBy: { paidAt: "asc" }, include: { proofFile: { select: FILE_SELECT } } },
   attachments: { select: FILE_SELECT, orderBy: { createdAt: "asc" } },
+  // fix-ph: returns / deletions / edits (money summary, history badges)
+  changes: { orderBy: { createdAt: "asc" }, select: { id: true, kind: true, value: true, creditAmount: true, creditApplied: true, refundAmount: true, createdAt: true } },
 };
 
 router.get("/", async (req, res) => {
@@ -225,7 +227,9 @@ function billView(bill, now = new Date()) {
   const ageDays = Math.max(0, Math.floor((now.getTime() - new Date(bill.createdAt).getTime()) / DAY_MS));
   const bucket = AGE_BUCKETS.find((b) => ageDays >= b.min && ageDays <= b.max)?.key || "90+";
   const overdue = owed > 0 && bill.dueDate ? new Date(bill.dueDate).toISOString().slice(0, 10) < qatarDayKey(now) : false;
-  return { ...toApi("SupplierBill", bill), owed: money(owed), owedDirhams: owed, ageDays, ageBucket: bucket, overdue };
+  // fix-ph: the part of amountPaid that is a return / deletion credit (not money paid).
+  const credited = (bill.changeCredits || []).reduce((s, c) => s + d(c.amount), 0);
+  return { ...toApi("SupplierBill", bill), owed: money(owed), owedDirhams: owed, ageDays, ageBucket: bucket, overdue, credited: money(credited) };
 }
 
 /** FR-104: bills with amount, paid and owed. Filters: supplierId, open=1, age=0-30|31-60|61-90|90+. */
@@ -245,6 +249,8 @@ router.get("/bills", async (req, res) => {
       purchaseOrder: { select: { id: true, status: true } },
       proofFile: { select: FILE_SELECT },
       prepaymentApplications: true,
+      // fix-ph: credits of returns / deletions on the bill
+      changeCredits: { select: { amount: true, changeId: true } },
     },
   });
   const now = new Date();
